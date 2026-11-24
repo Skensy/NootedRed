@@ -55,16 +55,30 @@ UInt32 AMDRadeonX5000_AMDHWAlignManager::getPreferredSwizzleMode2(ADDR2_COMPUTE_
 void AMDRadeonX5000_AMDHWAlignManager::resolve(KernelPatcher& patcher, const size_t id, const mach_vm_address_t start,
                                                const size_t size)
 {
-    PenguinWizardry::PatternSolveRequest request{kAddr2GetPreferredSurfaceSettingSym,
-                                                 constants.addr2GetPreferredSurfaceSetting,
+    mach_vm_address_t address = 0;
+    PenguinWizardry::PatternSolveRequest request{kAddr2GetPreferredSurfaceSettingSym, address,
                                                  kAddr2GetPreferredSurfaceSettingPattern};
-    if (!request.solve(patcher, id, start, size)) {
-        DBGLOG("X5000HWAlignManager",
-               "Failed to resolve Addr::V2::Lib::Addr2GetPreferredSurfaceSetting via old pattern, trying new.");
-        PenguinWizardry::PatternSolveRequest requestNew{kAddr2GetPreferredSurfaceSettingSym,
-                                                        constants.addr2GetPreferredSurfaceSettingNew,
-                                                        kAddr2GetPreferredSurfaceSettingPatternNew};
+    bool newLayout;
+    if (request.solve(patcher, id, start, size)) {
+        // Both ABIs export the same name. A symbol hit does not distinguish their input sizes.
+        newLayout = address >= start && address - start < size
+                    && size - (address - start) >= sizeof(kAddr2GetPreferredSurfaceSettingPatternNew)
+                    && memcmp(reinterpret_cast<const void*>(address), kAddr2GetPreferredSurfaceSettingPatternNew,
+                              sizeof(kAddr2GetPreferredSurfaceSettingPatternNew)) == 0;
+    }
+    else {
+        PenguinWizardry::PatternSolveRequest requestNew{nullptr, address, kAddr2GetPreferredSurfaceSettingPatternNew};
         PANIC_COND(!requestNew.solve(patcher, id, start, size), "X5000HWAlignManager",
                    "Failed to resolve Addr::V2::Lib::Addr2GetPreferredSurfaceSetting");
+        newLayout = true;
+    }
+    constants = {};
+    if (newLayout) {
+        constants.addr2GetPreferredSurfaceSettingNew =
+            reinterpret_cast<decltype(constants.addr2GetPreferredSurfaceSettingNew)>(address);
+    }
+    else {
+        constants.addr2GetPreferredSurfaceSetting =
+            reinterpret_cast<decltype(constants.addr2GetPreferredSurfaceSetting)>(address);
     }
 }

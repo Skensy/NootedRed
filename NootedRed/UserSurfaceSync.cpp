@@ -421,7 +421,6 @@ int patchSharedRegion(proc_t process, SharedRegionCheckArgs* args, const int res
         return result;
     }
     MappingProbeState probeState{map, queryRegion};
-    if (renderRequested) { UserSurfaceSyncResolver::selectMetalImages(input, base, major); }
     const char* const             uuidKeys[] = {"NRedImmediateSyncCacheUUID0", "NRedImmediateSyncCacheUUID1",
                                                 "NRedImmediateSyncCacheUUID2", "NRedImmediateSyncCacheUUID3"};
     for (UInt32 i = 0; i < 4; ++i) {
@@ -437,6 +436,9 @@ int patchSharedRegion(proc_t process, SharedRegionCheckArgs* args, const int res
         }
         stage(Stage::CacheMismatch);
         return result;
+    }
+    if (renderRequested) {
+        UserSurfaceSyncResolver::selectMetalImages(input, base, major, shared ? &coordinated->videoDirectory : nullptr);
     }
     UserPhaseTiming::Timer resolveTimer(UserPhaseTiming::Phase::DisplayResolve);
     // Darwin 23/24/25 始终核验完整提交方法；UUID 只用于诊断和已核验位置缓存。

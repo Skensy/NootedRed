@@ -18,7 +18,7 @@ SOURCE = r'''
 #include <cstring>
 #include <fcntl.h>
 #include <unistd.h>
-#include <UserSurfaceSyncData.hpp>
+#include <UserSurfaceSyncResolver.hpp>
 #include <UserVideoDecodeResolver.hpp>
 #include <UserVP9DecodeResolver.hpp>
 struct Mapping {uint64_t start,end,offset,mask,add;const char* path;int fd=-1;};
@@ -87,6 +87,37 @@ static void check(const Patch (&reference)[Sites],const UserCacheResolver::Funct
  assert(prefetched.reads<rddInput.reads && prefetched.bytes<rddInput.bytes);
  printf("VideoToolbox resolver: %u -> %u reads, %u -> %u bytes\n",
         rddInput.reads,prefetched.reads,rddInput.bytes,prefetched.bytes);
+
+ // Reuse only directory metadata from the display pass. Both consumers still resolve all sites.
+ UserSharedCache::ImageDirectory directory;
+ UserSharedCache::Input display{reader,{}};
+ display.scanBuffer=scan;
+ assert(UserSurfaceSyncResolver::selectMetalImages(display,base,MAJOR,&directory));
+ UserSharedCache::Image displayImage{};
+ assert(UserSurfaceSyncResolver::imageForCache(display,base,displayImage));
+ assert(directory.tableRead && directory.cache.address==base);
+ UserSharedCache::Input sharedVideo{reader,{}}, sharedRDD{nullptr,{}};
+ static_cast<UserSharedCache::ImageDirectory&>(sharedVideo)=directory;
+ sharedVideo.scanBuffer=scan;
+ static UserVideoDecodeResolver::Plan sharedPlan;
+ assert(UserVideoDecodeResolver::resolve(sharedVideo,base,UserVideoDecodeResolver::findDevice(0x1636,MAJOR),
+                                         sharedPlan,MAJOR,nullptr,&sharedRDD));
+ assert(sharedRDD.tableRead && sharedRDD.reads==0 && sharedRDD.bytes==0);
+ static UserVideoDecodeResolver::RDDPlan sharedRDDPlan;
+ assert(UserVideoDecodeResolver::resolveRDD(sharedRDD,base,sharedRDDPlan,MAJOR));
+ const auto checkEqual=[](const auto& one,const auto& two) {
+  assert(one.count && one.count==two.count);
+  for(unsigned i=0;i<one.count;++i) {
+   const auto& a=one.patches[i]; const auto& b=two.patches[i];
+   assert(a.offset==b.offset && a.size==b.size);
+   assert(!memcmp(a.original,b.original,a.size) && !memcmp(a.patched,b.patched,a.size));
+  }
+ };
+ checkEqual(decode,sharedPlan);
+ checkEqual(rdd,sharedRDDPlan);
+ assert(sharedVideo.reads<decodeInput.reads && sharedVideo.bytes<decodeInput.bytes);
+ printf("Display directory reuse: %u -> %u reads, %u -> %u bytes for video; identical decode/RDD plans\n",
+        decodeInput.reads,sharedVideo.reads,decodeInput.bytes,sharedVideo.bytes);
  rddOverlay=&rdd;
  UserSharedCache::Input withRDD{reader,{}};withRDD.scanBuffer=scan;
  assert(UserVP9DecodeResolver::resolve(withRDD,base,combined,MAJOR)&&combined.count==Sites);

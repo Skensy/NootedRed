@@ -128,6 +128,62 @@ def _build() -> Path:
 
 
 class KernelDisplayEvidenceTests(unittest.TestCase):
+    def test_framebuffer_status_bits(self):
+        header = (ROOT / 'NootedRed/GPUDriversAMD/Accel/HWDisplay.hpp').read_text()
+        status = header.split('struct AMDHWDisplayState\n{', 1)[1].split('} status;', 1)[0] + '};'
+        WORK.mkdir(parents=True, exist_ok=True)
+        source = WORK / 'display-status.cpp'
+        source.write_text('''#include <cassert>
+#include <cstdint>
+#include <cstring>
+using UInt8 = uint8_t;
+using UInt32 = uint32_t;
+constexpr unsigned MACOS_13 = 13;
+constexpr unsigned currentKernelVersion() { return TEST_OS; }
+template<class T> constexpr T getBit(T n) { return T(1) << n; }
+''' + status + '''
+Status::Constants Status::constants;
+
+int main() {
+    struct Flag {
+        unsigned shift;
+        void (Status::*set)(bool);
+        bool (Status::*get)() const;
+    };
+    constexpr unsigned accel = TEST_OS >= MACOS_13 ? 5 : 6;
+    const Flag flags[] = {
+        {0, &Status::setIsEnabled, &Status::isEnabled},
+        {1, &Status::setIsInterlaced, &Status::isInterlaced},
+        {2, &Status::setIsBuiltIn, &Status::isBuiltIn},
+        {accel, &Status::setIsAccelBacked, &Status::isAccelBacked},
+        {accel+1, &Status::setIsIOFBFlipEnabled, &Status::isIOFBFlipEnabled},
+        {accel+2, &Status::setIsWSAASupported, &Status::isWSAASupported},
+        {accel+3, &Status::setIsDPTSupported, &Status::isDPTSupported},
+    };
+    static_assert(sizeof(Status) == sizeof(UInt32));
+    for (const auto& flag : flags) {
+        for (UInt32 low = 0; low < 1024; ++low) {
+            UInt32 raw = low | 0xa5a50000;
+            UInt32 mask = 1U << flag.shift;
+            Status status;
+            memcpy(&status, &raw, sizeof(raw));
+            assert((status.*flag.get)() == bool(raw & mask));
+            for (unsigned on = 0; on < 2; ++on) {
+                (status.*flag.set)(on);
+                UInt32 after;
+                memcpy(&after, &status, sizeof(after));
+                assert(after == (on ? raw | mask : raw & ~mask));
+            }
+        }
+    }
+}
+''')
+        for major in (12, 26):
+            executable = WORK / f'display-status-{major}'
+            subprocess.run(_compiler() + ['-std=c++17', '-O2', f'-DTEST_OS={major}', str(source),
+                                          '-o', str(executable)], check=True)
+            subprocess.run([str(executable)], check=True)
+
     def test_scanout_pixel_formats(self):
         root = ROOT / 'NootedRed'
         headers = '\n'.join((root / 'GPUDriversAMD/Accel' / name).read_text()

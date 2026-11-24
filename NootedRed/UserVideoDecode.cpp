@@ -831,6 +831,9 @@ namespace
         }
         DynamicBuffer dynamicBuffer;
         auto&         input = transaction.state->input;
+        if (shared && coordinated->videoDirectory.tableRead && coordinated->videoDirectory.cache.address == base) {
+            static_cast<UserSharedCache::ImageDirectory&>(input) = coordinated->videoDirectory;
+        }
         input.reader        = readUser;
         input.scanBuffer    = transaction.state->scan;
         const auto major    = currentKernelVersion().major();

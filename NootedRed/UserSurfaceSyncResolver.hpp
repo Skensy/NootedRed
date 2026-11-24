@@ -477,17 +477,30 @@ namespace UserSurfaceSyncResolver
         return resolve(plan.input, base, device, shared, blend, plan, scratchMode, fast);
     }
 
-    inline bool selectMetalImages(Input& input, UInt64 base, UInt32 major)
+    template<size_t VideoCount, size_t RDDCount>
+    struct VideoDirectoryRefs
     {
-        return UserPatchProfiles::dispatch(major,
-                                           [&](auto profile)
-                                           {
-                                               using Data = decltype(profile);
-                                               input.selectImages(base, Data::SurfaceImages,
-                                                                  sizeof(Data::SurfaceImages)
-                                                                      / sizeof(Data::SurfaceImages[0]));
-                                               return true;
-                                           });
+        UserSharedCache::ImageReference paths[VideoCount + RDDCount];
+        constexpr VideoDirectoryRefs(const UserSharedCache::ImageReference (&video)[VideoCount],
+                                     const UserSharedCache::ImageReference (&rdd)[RDDCount]) : paths{}
+        {
+            for (size_t i = 0; i < VideoCount; ++i) { paths[i] = video[i]; }
+            for (size_t i = 0; i < RDDCount; ++i) { paths[VideoCount + i] = rdd[i]; }
+        }
+    };
+
+    inline bool selectMetalImages(Input& input, UInt64 base, UInt32 major,
+                                  UserSharedCache::ImageDirectory* videoDirectory = nullptr)
+    {
+        return UserPatchProfiles::dispatch(major, [&](auto profile) {
+            using Data = decltype(profile);
+            input.selectImages(base, Data::SurfaceImages, sizeof(Data::SurfaceImages) / sizeof(Data::SurfaceImages[0]));
+            if (videoDirectory) {
+                static constexpr VideoDirectoryRefs refs{Data::VideoImages, Data::VTRDD::Images};
+                input.prefetchDirectory(*videoDirectory, refs.paths);
+            }
+            return true;
+        });
     }
 
     inline bool resolveMetal(Input& input, UInt64 base, UInt32 deviceID, Plan& plan, UInt32 major,

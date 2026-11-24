@@ -256,19 +256,17 @@ struct AMDHWDisplayState
         }                                                                \
     }
 
-#define GET_SET_ALL(_N, _S) GET_SET_(_N, getBit<UInt32>(IS_##_S##_SHIFT))
 #define GET_SET(_N)         GET_SET_(_N, constants.is##_N##Shift)
 
-        GET_SET_ALL(Enabled, ENABLED)
-        GET_SET_ALL(Interlaced, INTERLACED)
-        GET_SET_ALL(BuiltIn, BUILT_IN)
+        GET_SET_(Enabled, IS_ENABLED_SHIFT)
+        GET_SET_(Interlaced, IS_INTERLACED_SHIFT)
+        GET_SET_(BuiltIn, IS_BUILT_IN_SHIFT)
         GET_SET(AccelBacked)
         GET_SET(IOFBFlipEnabled)
         GET_SET(WSAASupported)
         GET_SET(DPTSupported)
 
 #undef GET_SET_
-#undef GET_SET_ALL
 #undef GET_SET
     } status;
     struct AMDRadeonX6000_AMDAccelResource* resource;

@@ -40,11 +40,16 @@ def main():
     end = preamble.index('}    // namespace UserPatchCoordinator', begin) + len('}    // namespace UserPatchCoordinator')
     preamble = preamble[:begin] + r'''
 #include <sys/errno.h>
+#include <UserSharedCache.hpp>
 namespace UserPatchCoordinator {
 constexpr unsigned HeaderSize=104;
 enum class Outcome {Pending,Idle,Patched};
 struct Participant {Outcome outcome=Outcome::Pending;unsigned proofSites=0;};
-struct Transaction {Participant video,vp9;bool sharedHeader(UInt64&,UInt8*){return false;}};
+struct Transaction {
+ UserSharedCache::ImageDirectory videoDirectory{};
+ Participant video,vp9;
+ bool sharedHeader(UInt64&,UInt8*){return false;}
+};
 using PatchCallback=int(*)(void*,void*,int,Transaction&);
 inline bool deferModulePatches(){return false;}
 inline void clearVideo(){} inline void registerVideo(PatchCallback){}

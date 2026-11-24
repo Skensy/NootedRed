@@ -168,7 +168,7 @@ struct ADDR2_GET_PREFERRED_SURF_SETTING_INPUT
 
 struct ADDR2_GET_PREFERRED_SURF_SETTING_INPUT_NEW
 {
-    UInt32              size{sizeof(ADDR2_GET_PREFERRED_SURF_SETTING_INPUT)};
+    UInt32              size{sizeof(ADDR2_GET_PREFERRED_SURF_SETTING_INPUT_NEW)};
     ADDR2_SURFACE_FLAGS flags;
     AddrResourceType    resourceType{ADDR_RSRC_MAX_TYPE};
     UInt32              format{0};
@@ -185,8 +185,12 @@ struct ADDR2_GET_PREFERRED_SURF_SETTING_INPUT_NEW
     UInt32              numFrags{0};
     UInt32              maxAlign{0};
     UInt32              minSizeAlign{0};
-    double              memoryBudget;
+    double              memoryBudget{0};
 };
+
+static_assert(ADDR2_GET_PREFERRED_SURF_SETTING_INPUT{}.size == 0x44);
+static_assert(sizeof(ADDR2_GET_PREFERRED_SURF_SETTING_INPUT_NEW) == 0x50);
+static_assert(ADDR2_GET_PREFERRED_SURF_SETTING_INPUT_NEW{}.size == sizeof(ADDR2_GET_PREFERRED_SURF_SETTING_INPUT_NEW));
 
 struct ADDR2_GET_PREFERRED_SURF_SETTING_OUTPUT
 {

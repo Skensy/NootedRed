@@ -24,35 +24,14 @@ namespace UserSharedCache
         }
     };
 
-    struct Input
+    // Only directory metadata is shared between participants in one coordinated lookup.
+    struct ImageDirectory
     {
-        Reader                reader;
-        Range                 cache;
-        UInt32                reads{0}, bytes{0}, candidates{0};
-        bool                  failed{false}, tableRead{false};
+        Range                 cache{};
+        bool                  tableRead{false};
         const ImageReference* imageRefs{nullptr};
         UInt32                imageCount{0};
         UInt64                imageAddresses[16]{};
-        void*                 readerContext{nullptr};
-        ContextReader         contextReader{nullptr};
-        // 由单次事务的堆工作区提供，不保存任何进程的匹配结果。
-        UInt8*                scanBuffer{nullptr};
-        bool readError{false};
-        // Optional second lookup in the same transaction. Its limits and failures stay independent.
-        Input* prefetch{nullptr};
-        static constexpr UInt32 ScanSize = 4096;
-        template<size_t Count>
-        void prefetchImages(Input& next, const ImageReference (&refs)[Count])
-        {
-            static_assert(Count > 0 && Count <= 16);
-            next               = {reader, cache};
-            next.readerContext = readerContext;
-            next.contextReader = contextReader;
-            next.scanBuffer    = scanBuffer;
-            next.imageRefs     = refs;
-            next.imageCount    = Count;
-            prefetch           = &next;
-        }
 
         bool recordImage(const char* path, UInt64 candidate, UInt64 unslid, UInt64 size, UInt64 slide)
         {
@@ -83,7 +62,49 @@ namespace UserSharedCache
             tableRead = false;
             memset(imageAddresses, 0, sizeof(imageAddresses));
         }
-        bool                  read(UInt64 address, void* value, UInt32 size)
+    };
+
+    struct Input : ImageDirectory
+    {
+        Reader          reader;
+        UInt32          reads{0}, bytes{0}, candidates{0};
+        bool            failed{false};
+        void*           readerContext{nullptr};
+        ContextReader   contextReader{nullptr};
+        UInt8*          scanBuffer{nullptr};
+        bool            readError{false};
+        ImageDirectory* prefetch{nullptr};
+        static constexpr UInt32 ScanSize = 4096;
+
+        Input(Reader readFn, Range bounds) : ImageDirectory{bounds}, reader{readFn} {}
+
+        template<size_t Count>
+        void prefetchDirectory(ImageDirectory& next, const ImageReference (&refs)[Count])
+        {
+            static_assert(Count > 0 && Count <= 16);
+            next = {};
+            next.cache = cache;
+            next.imageRefs = refs;
+            next.imageCount = Count;
+            prefetch = &next;
+        }
+
+        template<size_t Count>
+        void prefetchImages(Input& next, const ImageReference (&refs)[Count])
+        {
+            next               = {reader, cache};
+            next.readerContext = readerContext;
+            next.contextReader = contextReader;
+            next.scanBuffer    = scanBuffer;
+            if (tableRead) {
+                static_cast<ImageDirectory&>(next) = *this;
+                next.selectImages(cache.address, refs, Count);
+                if (next.tableRead) { return; }
+            }
+            prefetchDirectory(next, refs);
+        }
+
+        bool read(UInt64 address, void* value, UInt32 size)
         {
             if (failed || !cache.contains(address, size) || reads >= 32768 || size > 32 * 1024 * 1024 - bytes) {
                 failed = true;
@@ -222,6 +243,7 @@ namespace UserSharedCache
         UInt8 entries[512];
         Range pathWindow;
         auto* next = input.tableRead ? nullptr : input.prefetch;
+        input.prefetch = nullptr;
         for (UInt32 i = 0; next && i < next->imageCount; ++i) {
             const auto& ref = next->imageRefs[i];
             if (!ref.path || ref.size == 0 || ref.size > pathReadSize) { next = nullptr; }

@@ -4,6 +4,7 @@
 #include <IOKit/IOLocks.h>
 #include <IOKit/IOTypes.h>
 #include <UserPatchMapGate.hpp>
+#include <UserSharedCache.hpp>
 #include <VPF/VerifiedPatchPlan.hpp>
 #include <string.h>
 
@@ -59,6 +60,7 @@ namespace UserPatchCoordinator
         UInt64      base{0};
         UInt8       header[HeaderSize]{};
         bool        cacheRead{false};
+        UserSharedCache::ImageDirectory videoDirectory{};
         Participant display{}, video{};
         Participant vp9{Outcome::Idle, nullptr};
 
