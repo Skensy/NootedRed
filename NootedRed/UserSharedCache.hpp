@@ -38,7 +38,33 @@ namespace UserSharedCache
         // 由单次事务的堆工作区提供，不保存任何进程的匹配结果。
         UInt8*                scanBuffer{nullptr};
         bool readError{false};
+        // Optional second lookup in the same transaction. Its limits and failures stay independent.
+        Input* prefetch{nullptr};
         static constexpr UInt32 ScanSize = 4096;
+        template<size_t Count>
+        void prefetchImages(Input& next, const ImageReference (&refs)[Count])
+        {
+            static_assert(Count > 0 && Count <= 16);
+            next               = {reader, cache};
+            next.readerContext = readerContext;
+            next.contextReader = contextReader;
+            next.scanBuffer    = scanBuffer;
+            next.imageRefs     = refs;
+            next.imageCount    = Count;
+            prefetch           = &next;
+        }
+
+        bool recordImage(const char* path, UInt64 candidate, UInt64 unslid, UInt64 size, UInt64 slide)
+        {
+            for (UInt32 i = 0; i < imageCount; ++i) {
+                const auto& ref = imageRefs[i];
+                if (memcmp(path, ref.path, ref.size) != 0) { continue; }
+                if (imageAddresses[i] || candidate < unslid || candidate - unslid >= size) { return false; }
+                imageAddresses[i] = candidate + slide;
+            }
+            return true;
+        }
+
         void selectImages(UInt64 base, const ImageReference* refs, UInt32 count)
         {
             bool reusable = tableRead && cache.address == base && refs && imageRefs && count <= 16 && imageCount <= 16;
@@ -195,6 +221,11 @@ namespace UserSharedCache
         }
         UInt8 entries[512];
         Range pathWindow;
+        auto* next = input.tableRead ? nullptr : input.prefetch;
+        for (UInt32 i = 0; next && i < next->imageCount; ++i) {
+            const auto& ref = next->imageRefs[i];
+            if (!ref.path || ref.size == 0 || ref.size > pathReadSize) { next = nullptr; }
+        }
         for (UInt32 i = 0; !input.tableRead && i < imageCount;) {
             const auto count = imageCount - i < 16 ? imageCount - i : 16;
             if (!input.read(base + imagesOffset + static_cast<UInt64>(i) * 32, entries, count * 32)) { return false; }
@@ -217,18 +248,21 @@ namespace UserSharedCache
                 else if (!input.read(base + pathOffset, path, pathReadSize)) {
                     return false;
                 }
-                for (UInt32 p = 0; p < input.imageCount; ++p) {
-                    if (memcmp(path, input.imageRefs[p].path, input.imageRefs[p].size) != 0) { continue; }
-                    const auto candidate = wide(entry);
-                    if (input.imageAddresses[p] || candidate < unslid || candidate - unslid >= size) { return false; }
-                    input.imageAddresses[p] = candidate + slide;
-                }
-                if (memcmp(path, pathName, pathSize) != 0) { continue; }
                 const auto address = wide(entry);
+                if (!input.recordImage(path, address, unslid, size, slide)) { return false; }
+                if (next && !next->recordImage(path, address, unslid, size, slide)) { next = nullptr; }
+                if (memcmp(path, pathName, pathSize) != 0) { continue; }
                 if (imageAddress != 0 || address < unslid || address - unslid >= size) { return false; }
                 imageAddress = address + slide;
             }
             i += count;
+        }
+        if (next) {
+            next->cache     = input.cache;
+            next->tableRead = true;
+            for (UInt32 i = 0; i < next->imageCount; ++i) {
+                if (!next->imageAddresses[i]) { next->tableRead = false; break; }
+            }
         }
         if (input.imageCount) {
             input.tableRead = true;

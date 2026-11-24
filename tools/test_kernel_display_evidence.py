@@ -1,6 +1,7 @@
 """DVPF：内核显示只读证据、Mach-O 采集与热路径边界。"""
 from __future__ import annotations
 
+import re
 import struct
 import subprocess
 import sys
@@ -127,6 +128,33 @@ def _build() -> Path:
 
 
 class KernelDisplayEvidenceTests(unittest.TestCase):
+    def test_scanout_pixel_formats(self):
+        root = ROOT / 'NootedRed'
+        headers = '\n'.join((root / 'GPUDriversAMD/Accel' / name).read_text()
+                            for name in ('HWDisplay.hpp', 'HWAlignManager.hpp'))
+        enums = [re.search(r'enum struct ' + name + r'\b[^}]+\};', headers)[0]
+                 for name in ('CRTHWDepth', 'CRTHWFormat', 'ATIPixelMode', 'ATIFormat')]
+        source = (root / 'AMDGFX9DCNDisplay.cpp').read_text()
+        prefix = 'AMDRadeonX5000_AMDGFX9DCNDisplay::'
+        methods = source[source.index('ATIPixelMode ' + prefix + 'getPixelMode'):
+                         source.index('void ' + prefix + 'fillFlipTilingParameters')]
+        WORK.mkdir(parents=True, exist_ok=True)
+        test = WORK / 'scanout-formats.cpp'
+        test.write_text('#include <cstdint>\n#include <cassert>\nusing UInt8=uint8_t;\n'
+                        'class AMDRadeonX5000_AMDHWDisplay;\n#define DBGLOG(...)\n'
+                        + '\n'.join(enums) + '\n' + methods.replace(prefix, '') + '''
+int main() {
+    auto format = [](CRTHWFormat component) {
+        return getPixelFormat(nullptr, getPixelMode(nullptr, CRTHWDepth::DEPTH_32, component));
+    };
+    assert(format(CRTHWFormat::FORMAT_8) == ATIFormat::BGRA8);
+    assert(format(CRTHWFormat::FORMAT_10) == ATIFormat::ARGB2101010);
+}
+''')
+        exe = WORK / 'scanout-formats'
+        subprocess.run(_compiler() + ['-std=c++17', '-O2', str(test), '-o', str(exe)], check=True)
+        subprocess.run([str(exe)], check=True)
+
     def test_probe_passes(self):
         result = subprocess.run([str(_build())], check=True, capture_output=True, text=True, timeout=120)
         self.assertIn('PASS', result.stdout)

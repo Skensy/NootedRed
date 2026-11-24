@@ -132,16 +132,21 @@ namespace UserVideoDecodeResolver
     }
 
     inline bool resolve(UserSharedCache::Input& input, UInt64 base, const UserVideoDecodeData::Patch* patches,
-                        Plan& plan, UInt32 major = 25, VPF::FastResolution* fast = nullptr)
+                        Plan& plan, UInt32 major = 25, VPF::FastResolution* fast = nullptr,
+                        UserSharedCache::Input* rddInput = nullptr)
     {
         if (!patches) { return false; }
         return UserPatchProfiles::dispatch(major,
                                            [&](auto profile)
                                            {
                                                using Data = decltype(profile);
-                                               return resolveSet(input, base, patches, plan, Data::VideoImages,
-                                                                 Data::VideoFunctions, Data::VideoLocations, true, fast,
-                                                                 Data::VideoTargets, Data::VideoTargetCount);
+                                               if (rddInput) { input.prefetchImages(*rddInput, Data::VTRDD::Images); }
+                                               const bool ok = resolveSet(input, base, patches, plan, Data::VideoImages,
+                                                                          Data::VideoFunctions, Data::VideoLocations,
+                                                                          true, fast, Data::VideoTargets,
+                                                                          Data::VideoTargetCount);
+                                               input.prefetch = nullptr;
+                                               return ok;
                                            });
     }
 

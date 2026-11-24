@@ -72,6 +72,21 @@ static void check(const Patch (&reference)[Sites],const UserCacheResolver::Funct
 
  UserSharedCache::Input rddInput{reader,{}};rddInput.scanBuffer=scan;
  assert(UserVideoDecodeResolver::resolveRDD(rddInput,base,rdd,MAJOR));
+ UserSharedCache::Input decodeInput{reader,{}}, prefetched{nullptr,{}};
+ decodeInput.scanBuffer=scan;
+ static UserVideoDecodeResolver::Plan decode;
+ assert(UserVideoDecodeResolver::resolve(decodeInput,base,UserVideoDecodeResolver::findDevice(0x1636,MAJOR),
+                                         decode,MAJOR,nullptr,&prefetched));
+ assert(prefetched.tableRead && prefetched.reads==0 && prefetched.bytes==0);
+ assert(UserVideoDecodeResolver::resolveRDD(prefetched,base,repeated,MAJOR) && repeated.count==rdd.count);
+ for(unsigned i=0;i<rdd.count;++i){
+  const auto& a=rdd.patches[i];const auto& b=repeated.patches[i];
+  assert(a.offset==b.offset && a.size==b.size);
+  assert(!memcmp(a.original,b.original,a.size) && !memcmp(a.patched,b.patched,a.size));
+ }
+ assert(prefetched.reads<rddInput.reads && prefetched.bytes<rddInput.bytes);
+ printf("VideoToolbox resolver: %u -> %u reads, %u -> %u bytes\n",
+        rddInput.reads,prefetched.reads,rddInput.bytes,prefetched.bytes);
  rddOverlay=&rdd;
  UserSharedCache::Input withRDD{reader,{}};withRDD.scanBuffer=scan;
  assert(UserVP9DecodeResolver::resolve(withRDD,base,combined,MAJOR)&&combined.count==Sites);

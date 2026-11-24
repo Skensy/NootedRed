@@ -61,9 +61,11 @@ template<class T>void settlePatched(Participant& p,const T& plan){p.outcome=Outc
 #include <cstdlib>
 #include <type_traits>
 struct TransactionState;
-static bool failTransaction=false,failDynamic=false;
+namespace VP9 { struct Workspace; }
+static bool failTransaction=false,failDynamic=false,failVP9Workspace=false;
 static unsigned liveTransactions=0,liveDynamicPlans=0;
 template<class T>T* trackedNew(size_t count){
+ if constexpr(std::is_same_v<T,VP9::Workspace>){if(failVP9Workspace)return nullptr;}
  if constexpr(std::is_same_v<T,TransactionState>){if(failTransaction)return nullptr;}
  if constexpr(std::is_same_v<T,UserVideoDecodeResolver::Plan>){if(failDynamic)return nullptr;}
  auto* p=static_cast<T*>(malloc(sizeof(T)*count));if(!p)return nullptr;
@@ -347,6 +349,20 @@ static void checkVP9Install(unsigned major,const Images& images,const Functions&
  assert(installed.outcome==UserPatchCoordinator::Outcome::Patched&&installed.proofSites==resolved.count&&VCN::vp9Ready);
  rx();auto after=writes;
  assert(properties.at("NRedVTDecoderAdmissionRevision")==1);
+ UserPatchCoordinator::Participant retry;
+ failVP9Workspace=true;
+ VP9::install(map(nullptr),base,uuid,&retry);
+ assert(retry.outcome==UserPatchCoordinator::Outcome::Pending&&VCN::vp9Ready&&writes==after);
+ failVP9Workspace=false;
+ VP9::state=VP9::State::Resolving;
+ VP9::install(map(nullptr),base,uuid,&retry);
+ assert(retry.outcome==UserPatchCoordinator::Outcome::Pending&&VCN::vp9Ready&&writes==after);
+ VP9::state=VP9::State::Ready;
+ auto installedBlocks=blocks;
+ blocks=initial;failedProtect=protects+1;
+ VP9::install(map(nullptr),base,uuid,&retry);
+ assert(retry.outcome==UserPatchCoordinator::Outcome::Pending&&VCN::vp9Ready&&writes==after&&blocks==initial);
+ failedProtect=0;blocks=installedBlocks;
  UserPatchCoordinator::Participant already;
  VP9::install(map(nullptr),base,uuid,&already);
  assert(already.outcome==UserPatchCoordinator::Outcome::Patched&&writes==after&&VCN::vp9Ready);

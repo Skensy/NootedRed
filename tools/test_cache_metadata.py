@@ -52,6 +52,31 @@ static bool inspect(bool buffered,unsigned index=0){
  if(ok){assert(image.address==imageAddresses[index]);assert(input.tableRead);}
  return ok;
 }
+static void testPrefetch(bool buffered) {
+ using namespace UserSharedCache;
+ const auto& names = UserVideoDecodeData::ResolverImages;
+ const ImageReference required[] = {names[0], names[2]};
+ const ImageReference optional[] = {names[1]};
+ for (unsigned variant = 0; variant < 4; ++variant) {
+  setup();
+  if (variant == 1) { char missing = '!'; put(base+0x20100, &missing, 1); }
+  if (variant == 2) { word32(base+0x1018+2047*32, 0x20100); }
+  if (variant == 3) { word64(base+0x1000+32, unslid-1); }
+  Input primary{counted,{}}, next{nullptr,{}};
+  UInt8 scan[Input::ScanSize];
+  if (buffered) primary.scanBuffer = scan;
+  primary.selectImages(base, required, 2);
+  primary.prefetchImages(next, optional);
+  Image first;
+  assert(imageForCache(primary, base, first, required[0].path, required[0].size));
+  assert(first.address == imageAddresses[0] && next.reads == 0 && !next.failed);
+  assert(next.tableRead == (variant == 0));
+  next.selectImages(base, optional, 1);
+  Image second;
+  assert(imageForCache(next, base, second, optional[0].path, optional[0].size) == (variant == 0));
+  if (variant == 0) { assert(second.address == imageAddresses[1] && next.reads < primary.reads); }
+ }
+}
 int main(){
  unsigned reads[2]{};
  for(unsigned variant=0;variant<2;variant++){setup();assert(inspect(variant));reads[variant]=calls;}
@@ -59,6 +84,7 @@ int main(){
  printf("metadata reads %u -> %u\n",reads[0],reads[1]);fflush(stdout);
  assert(reads[1]*4<reads[0]);
  for(bool buffered:{false,true}){
+  testPrefetch(buffered);
   // 最后一项的重复目标也必须拒绝，不能在找到所需映像后提前结束。
   setup();word32(base+0x1018+2047*32,0x20000);assert(!inspect(buffered));
   setup();word32(base+0x1018+2047*32,0x100000-1);assert(!inspect(buffered));

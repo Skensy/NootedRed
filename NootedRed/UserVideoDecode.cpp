@@ -310,9 +310,7 @@ namespace
     bool appendVTRDDCandidates(VPF::VerifiedPatchPlan& plan, UserSharedCache::Input& input, UInt64 base,
                                UInt32 major, UserVideoDecodeResolver::RDDPlan& candidates, VPF::FastResolution& fast)
     {
-        UserSharedCache::Input candidateInput{input.reader, input.cache};
-        candidateInput.scanBuffer = input.scanBuffer;
-        if (!UserVideoDecodeResolver::resolveRDD(candidateInput, base, candidates, major, &fast)) { return true; }
+        if (!UserVideoDecodeResolver::resolveRDD(input, base, candidates, major, &fast)) { return true; }
         for (UInt32 i = 0; i < candidates.count; ++i) {
             const auto& patch = candidates.patches[i];
             if (!plan.addSite(base + patch.offset, patch.offset, patch.size, VPF::NoFunction, 0, patch.original,
@@ -492,6 +490,7 @@ namespace
         UserVideoDecodeResolver::RDDPlan rdd{};
         Page                       pages[MaxPageCount]{};
         UserSharedCache::Input     input{nullptr, {}};
+        UserSharedCache::Input     rddInput{nullptr, {}};
         UInt8                      scan[UserSharedCache::Input::ScanSize];
         VPF::FastResolution        fast;
     };
@@ -624,17 +623,20 @@ namespace
         }
 
         // 同一启动内仅复用相同 UUID 和基址的已核验计划。
-        bool resolved(const UInt64 base, const UInt8* uuid)
+        enum class Resolution { Matched, Retry, Rejected };
+
+        Resolution resolved(const UInt64 base, const UInt8* uuid)
         {
             IOLockLock(lock);
             if (state == State::Ready) {
                 const bool same = resolvedBase == base && memcmp(resolvedUUID, uuid, sizeof(resolvedUUID)) == 0;
                 IOLockUnlock(lock);
-                return same;
+                return same ? Resolution::Matched : Resolution::Rejected;
             }
             if (state != State::Off || !plan) {
+                const auto result = state == State::Resolving ? Resolution::Retry : Resolution::Rejected;
                 IOLockUnlock(lock);
-                return false;
+                return result;
             }
             state = State::Resolving;
             IOLockUnlock(lock);
@@ -656,20 +658,20 @@ namespace
             publishState(ok ? 2 : (retry ? 1 : 3));
             IOLockUnlock(lock);
             if (!ok) { SYSLOG("UserVideoDecode", "VP9: cache not verified, backend not installed"); }
-            return ok;
+            return ok ? Resolution::Matched : (retry ? Resolution::Retry : Resolution::Rejected);
         }
 
         void install(vm_map_t map, const UInt64 base, const UInt8* uuid, UserPatchCoordinator::Participant* participant)
         {
             if (!lock || !plan) { return; }
             if (participant) { participant->outcome = UserPatchCoordinator::Outcome::Pending; }
-            if (!resolved(base, uuid)) {
-                VCN::setVP9Ready(false);
+            const auto resolution = resolved(base, uuid);
+            if (resolution != Resolution::Matched) {
+                if (resolution == Resolution::Rejected) { VCN::setVP9Ready(false); }
                 return;
             }
             auto* work = IONew(Workspace, 1);
             if (!work) {
-                VCN::setVP9Ready(false);
                 error(KERN_RESOURCE_SHORTAGE);
                 return;
             }
@@ -680,11 +682,14 @@ namespace
             for (UInt32 i = 0; valid && i < siteCount; ++i) {
                 const auto& site    = plan->patches[i];
                 const auto  address = base + site.offset;
-                if (site.size == 0 || site.size > MaxPatchSize || site.offset >= UserSharedCache::UserLimit - base
-                    || readUser(address, work->saved[i].bytes, site.size) != 0)
+                if (site.size == 0 || site.size > MaxPatchSize || site.offset >= UserSharedCache::UserLimit - base)
                 {
                     valid = false;
                     break;
+                }
+                if (readUser(address, work->saved[i].bytes, site.size) != 0) {
+                    IODelete(work, Workspace, 1);
+                    return;
                 }
                 if (memcmp(work->saved[i].bytes, site.original, site.size) == 0) { ++originals; }
                 else if (memcmp(work->saved[i].bytes, site.patched, site.size) == 0) {
@@ -731,7 +736,6 @@ namespace
             const auto committed = executor.commit([] { return true; });
             IODelete(work, Workspace, 1);
             if (committed.status != VPF::TransactionStatus::Installed) {
-                VCN::setVP9Ready(false);
                 NRed::singleton().setProp32("NRedVP9CommitStatus", static_cast<UInt32>(committed.status));
                 // Nessuna scrittura avvenuta: si riprova al prossimo processo.
                 if (committed.status == VPF::TransactionStatus::CheckFailed
@@ -742,6 +746,7 @@ namespace
                     return;
                 }
                 if (!committed.recovered()) { NRed::singleton().setProp32("NRedVP9Rollback", 1); }
+                VCN::setVP9Ready(false);
                 // Un errore di scrittura disattiva VP9 per il resto dell'avvio.
                 IOLockLock(lock);
                 state = State::Failed;
@@ -845,7 +850,8 @@ namespace
         UserPhaseTiming::Timer resolveTimer(UserPhaseTiming::Phase::VideoResolve);
         auto& fast = transaction.state->fast;
         fast.begin(&header[88], major, VPF::resolutionProfile(deviceID, major), 0, probeMapping, &probeState);
-        if (!UserVideoDecodeResolver::resolve(input, base, devicePatches, *dynamicBuffer.plan, major, &fast)) {
+        if (!UserVideoDecodeResolver::resolve(input, base, devicePatches, *dynamicBuffer.plan, major, &fast,
+                                              fairPlayDecode ? nullptr : &transaction.state->rddInput)) {
             stage(Stage::CacheMismatch, fairPlayPID);
             NRed::singleton().setProp32("NRedVCNUserDynamicRejected", 1);
             reportRejection(videoRejects, "NRedVCNUserRejectCount", "NRedVCNUserRejectPID", videoRejectUUIDKeys, "Video",
@@ -898,7 +904,8 @@ namespace
         installPlan.reset(*decodeManifest, base, cache);
         if (!addPlanImages(installPlan, workspace.decodePlan)
             || !appendPlanSites(installPlan, workspace.decodePlan)
-            || (!fairPlayDecode && !appendVTRDDCandidates(installPlan, input, base, major, workspace.rdd, fast))
+            || (!fairPlayDecode
+                && !appendVTRDDCandidates(installPlan, workspace.rddInput, base, major, workspace.rdd, fast))
             || installPlan.siteCount() == 0
             || installPlan.siteCount() > Capacity || !installPlan.seal(VPF::PlanState::AllOriginal))
         {
