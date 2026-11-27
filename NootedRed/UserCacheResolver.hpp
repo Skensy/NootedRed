@@ -35,13 +35,15 @@ namespace UserCacheResolver
         // 内核 memchr 逐字节扫描；用通用寄存器先跳过无命中字宽，不越过有效尾部。
         constexpr UInt64 LowBits = 0x0101010101010101ULL, HighBits = 0x8080808080808080ULL;
         const auto       repeated = UInt64(value) * LowBits;
+#pragma clang loop unroll_count(4)
         while (count >= sizeof(UInt64)) {
             const auto different = wide(bytes) ^ repeated;
-            if (((different - LowBits) & ~different & HighBits) != 0) { break; }
+            const auto matches   = (different - LowBits) & ~different & HighBits;
+            // On little-endian x86 the lowest marked byte is the first match. Borrow can only mark later bytes.
+            if (matches) { return bytes + static_cast<UInt32>(__builtin_ctzll(matches)) / 8; }
             bytes += sizeof(UInt64);
             count -= sizeof(UInt64);
         }
-        // 按字节确认首个命中，同时消除相邻字节借位产生的附加标记。
         for (; count != 0; --count, ++bytes) {
             if (*bytes == value) { return bytes; }
         }

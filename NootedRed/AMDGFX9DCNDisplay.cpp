@@ -186,7 +186,7 @@ void AMDRadeonX5000_AMDGFX9DCNDisplay::setCurrentDisplayOffset(AMDRadeonX5000_AM
     self->getHWRegisters()->write(regOffs.hubpreqPrimarySurfaceAddressHigh,
                                   (value >> 32) & expansion.regShiftsMasks.primarySurfaceHi);
     self->getHWRegisters()->write(regOffs.hubpreqPrimarySurfaceAddress, value & 0xFFFFFFFF);
-    expansion.lastSubmitFlipOffset = value;
+    expansion.lastSubmitFlipOffset[fbIndex] = value;
     UInt32 waits                   = 0;
     while (self->isFlipPending(self, fbIndex)) {
         ++waits;
@@ -482,7 +482,7 @@ bool AMDRadeonX5000_AMDGFX9DCNDisplay::isFlipPending(AMDRadeonX5000_AMDHWDisplay
         self->getHWRegisters()->read(regOffs.hubpreqSurfaceEarliestInuse)
         | static_cast<UInt64>(self->getHWRegisters()->read(regOffs.hubpreqSurfaceEarliestInuseHigh)) << 32;
 
-    return earliestInUse != expansion.lastSubmitFlipOffset;
+    return earliestInUse != expansion.lastSubmitFlipOffset[fbIndex];
 }
 
 // No, no, there's no DCN1 option.

@@ -47,6 +47,8 @@ namespace UserSharedCache
         void selectImages(UInt64 base, const ImageReference* refs, UInt32 count)
         {
             bool reusable = tableRead && cache.address == base && refs && imageRefs && count <= 16 && imageCount <= 16;
+            // A missing member of the old selection must not reject a different subset.
+            for (UInt32 j = 0; reusable && j < imageCount; ++j) { reusable = imageAddresses[j] != 0; }
             for (UInt32 i = 0; reusable && i < count; ++i) {
                 if (!refs[i].path || refs[i].size == 0 || refs[i].size > 256) { reusable = false; break; }
                 bool found = false;
@@ -214,6 +216,7 @@ namespace UserSharedCache
         {
             return false;
         }
+        if (input.cache.address != base || input.cache.size != size) { input.tableRead = false; }
         input.cache = {base, size};
         UInt8 mapping[32];
         if (!input.read(base + mappingOffset, mapping, sizeof(mapping)) || wide(mapping) != unslid
@@ -233,13 +236,20 @@ namespace UserSharedCache
         const auto slide = base - unslid;
         UInt64     imageAddress{0};
         UInt32     pathReadSize = pathSize;
+        UInt32     requestedSlot = input.imageCount;
         if (input.imageCount > 16 || (input.imageCount && !input.imageRefs)) { return false; }
         for (UInt32 p = 0; p < input.imageCount; ++p) {
             if (!input.imageRefs[p].path || input.imageRefs[p].size > 256 || input.imageRefs[p].size == 0) {
                 return false;
             }
             if (pathReadSize < input.imageRefs[p].size) { pathReadSize = input.imageRefs[p].size; }
+            if (input.imageRefs[p].size == pathSize && memcmp(input.imageRefs[p].path, pathName, pathSize) == 0) {
+                requestedSlot = p;
+            }
         }
+        // A completed directory only covers its selected paths. Start retries from an empty index.
+        if (requestedSlot == input.imageCount) { input.tableRead = false; }
+        if (!input.tableRead) { memset(input.imageAddresses, 0, sizeof(input.imageAddresses)); }
         UInt8 entries[512];
         Range pathWindow;
         auto* next = input.tableRead ? nullptr : input.prefetch;
@@ -255,7 +265,8 @@ namespace UserSharedCache
                 const auto* entry      = entries + j * 32;
                 const auto  pathOffset = word(entry + 24);
                 if (!metadata.contains(base + pathOffset, pathReadSize)) { return false; }
-                char path[256];
+                char        localPath[256];
+                const char* path = localPath;
                 if (input.scanBuffer) {
                     // 路径密集存放于只读元数据区；复用事务缓冲，避免每个目录项单独 copyin。
                     const auto address = base + pathOffset;
@@ -265,15 +276,15 @@ namespace UserSharedCache
                         if (!input.read(address, input.scanBuffer, length)) { return false; }
                         pathWindow = {address, length};
                     }
-                    memcpy(path, input.scanBuffer + (address - pathWindow.address), pathReadSize);
+                    path = reinterpret_cast<const char*>(input.scanBuffer + (address - pathWindow.address));
                 }
-                else if (!input.read(base + pathOffset, path, pathReadSize)) {
+                else if (!input.read(base + pathOffset, localPath, pathReadSize)) {
                     return false;
                 }
                 const auto address = wide(entry);
                 if (!input.recordImage(path, address, unslid, size, slide)) { return false; }
                 if (next && !next->recordImage(path, address, unslid, size, slide)) { next = nullptr; }
-                if (memcmp(path, pathName, pathSize) != 0) { continue; }
+                if (requestedSlot != input.imageCount || memcmp(path, pathName, pathSize) != 0) { continue; }
                 if (imageAddress != 0 || address < unslid || address - unslid >= size) { return false; }
                 imageAddress = address + slide;
             }
@@ -287,13 +298,12 @@ namespace UserSharedCache
             }
         }
         if (input.imageCount) {
+            // A complete scan also proves missing images to the negative cache.
             input.tableRead = true;
             for (UInt32 p = 0; p < input.imageCount; ++p) {
                 if (!input.imageAddresses[p]) { return false; }
-                if (input.imageRefs[p].size == pathSize && memcmp(input.imageRefs[p].path, pathName, pathSize) == 0) {
-                    imageAddress = input.imageAddresses[p];
-                }
             }
+            if (requestedSlot != input.imageCount) { imageAddress = input.imageAddresses[requestedSlot]; }
         }
         if (imageAddress == 0) { return false; }
         image.address = imageAddress;
@@ -333,11 +343,16 @@ namespace UserSharedCache
                 const Range segment{segmentStart + slide, segmentSize};
                 if (image.segmentCount == 16) { return false; }
                 image.segments[image.segmentCount++] = segment;
+                // The directory pass is over. Reuse its stack buffer for consecutive section headers.
+                constexpr UInt32 SectionSize = 80, SectionsPerBatch = sizeof(entries) / SectionSize;
                 for (UInt32 j = 0; j < sections; ++j) {
-                    UInt8 section[80];
-                    if (!input.read(imageAddress + 32 + cursor + 72 + j * 80, section, sizeof(section))) {
-                        return false;
+                    const auto slot = j % SectionsPerBatch;
+                    if (slot == 0) {
+                        const auto count = sections - j < SectionsPerBatch ? sections - j : SectionsPerBatch;
+                        if (!input.read(imageAddress + 32 + cursor + 72 + j * SectionSize, entries,
+                                        count * SectionSize)) { return false; }
                     }
+                    const auto* section = entries + slot * SectionSize;
                     const auto address = wide(section + 32), sectionSize = wide(section + 40);
                     if (address < unslid || address - unslid >= size || !segment.contains(address + slide, sectionSize))
                     {

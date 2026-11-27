@@ -13,6 +13,7 @@ CACHE = Path('/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld')
 SOURCE = r'''
 #include <cassert>
 #include <initializer_list>
+#include <iterator>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -21,6 +22,7 @@ SOURCE = r'''
 #include <UserSurfaceSyncResolver.hpp>
 #include <UserVideoDecodeResolver.hpp>
 #include <UserVP9DecodeResolver.hpp>
+namespace Profile=VP9_DATA;
 struct Mapping {uint64_t start,end,offset,mask,add;const char* path;int fd=-1;};
 static Mapping mappings[]={MAPPINGS};
 static constexpr uint64_t base=0x7FF800000000ULL;
@@ -51,7 +53,7 @@ static int reader(uint64_t address,void* bytes,size_t length){
 }
 template<class Patch,size_t Sites,size_t Functions>
 static void check(const Patch (&reference)[Sites],const UserCacheResolver::Function (&functions)[Functions],
-                  const UserCacheResolver::Location (&locations)[Sites]){
+                  const UserCacheResolver::Location (&locations)[Sites],const uint8_t (&referenceUUID)[16]){
  uint8_t scan[UserSharedCache::Input::ScanSize];
  static UserVP9DecodeResolver::Plan plan,combined;
  static UserVideoDecodeResolver::RDDPlan rdd,repeated;
@@ -62,10 +64,25 @@ static void check(const Patch (&reference)[Sites],const UserCacheResolver::Funct
  failAfter=-1;
  UserSharedCache::Input native{reader,{}};native.scanBuffer=scan;
  assert(UserVP9DecodeResolver::resolve(native,base,plan,MAJOR)&&plan.count==Sites);
+ uint8_t uuid[16];
+ assert(reader(base+88,uuid,sizeof(uuid))==0);
+ const bool referenceLayout=!memcmp(uuid,referenceUUID,sizeof(uuid));
  for(unsigned i=0;i<Sites;++i){
   const auto& p=plan.patches[i];const auto& g=reference[i];
-  assert(p.offset==g.offset&&p.size==g.size);
-  assert(!memcmp(p.original,g.original,p.size)&&!memcmp(p.patched,g.patched,p.size));
+  const auto& loc=locations[i];
+  const auto& fn=functions[loc.function];
+  assert(p.size==g.size && base+p.offset==plan.locations[loc.function].address+loc.offset);
+  assert(plan.images[fn.image].text.contains(base+p.offset,p.size));
+  if(referenceLayout){
+   assert(p.offset==g.offset && !memcmp(p.original,g.original,p.size) && !memcmp(p.patched,g.patched,p.size));
+  }else{
+   // A different cache may move a function or one of its relative references.
+   for(unsigned j=0;j<p.size;++j){
+    const auto offset=loc.offset+j;
+    assert(p.original[j]==g.original[j] || UserCacheResolver::skipped(offset,fn.originalRefs,fn.originalCount));
+    assert(p.patched[j]==g.patched[j] || UserCacheResolver::skipped(offset,fn.patchedRefs,fn.patchedCount));
+   }
+  }
   uint8_t bytes[512];assert(reader(base+p.offset,bytes,p.size)==0);
   assert(!memcmp(bytes,p.original,p.size));
  }
@@ -130,8 +147,22 @@ static void check(const Patch (&reference)[Sites],const UserCacheResolver::Funct
  UserSharedCache::Input both{reader,{}};both.scanBuffer=scan;
  assert(UserVideoDecodeResolver::resolveRDD(both,base,repeated,MAJOR)&&repeated.count==rdd.count);
  for(unsigned i=0;i<rdd.count;++i)assert(repeated.locations[i].patched);
+ // The installed path reuses the verified native plan. Check each relocated reference at that location.
+ UserSharedCache::Input installed{reader,native.cache};
+ uint64_t addresses[Functions];
+ for(unsigned f=0;f<Functions;++f)addresses[f]=plan.locations[f].address;
  for(unsigned f=0;f<Functions;++f){
   assert(UserCacheResolver::matches(both,plan.locations[f].address,functions[f],f,true,reference,locations,Sites));
+  for(unsigned r=0;r<functions[f].patchedCount;++r){
+   const auto& ref=functions[f].patchedRefs[r];
+   uint8_t field[4];uint64_t observed,destination;
+   assert(installed.read(addresses[f]+ref.offset,field,sizeof(field)));
+   assert(UserSharedCache::relativeTarget(addresses[f]+ref.offset,0,field,observed));
+   assert(UserCacheResolver::target(installed,ref,plan.images,std::size(Profile::ResolverImages),
+          Profile::ResolverImages,functions,addresses,Functions,destination,true,
+          Profile::SectionTargets,std::size(Profile::SectionTargets)));
+   assert(ref.indirect ? UserCacheResolver::binding(installed,observed,ref.indirect,destination) : observed==destination);
+  }
  }
  for(auto id:{0x15E7U,0x1636U,0x1638U,0x164CU}){
   UserSharedCache::Input in{reader,{}};in.scanBuffer=scan;
@@ -144,8 +175,7 @@ static void check(const Patch (&reference)[Sites],const UserCacheResolver::Funct
         MAJOR,Sites,Functions,rdd.count);
 }
 int main(){
- namespace Data=VP9_DATA;
- check(Data::Patches,Data::ResolverFunctions,Data::ResolverLocations);
+ check(Profile::Patches,Profile::ResolverFunctions,Profile::ResolverLocations,Profile::CacheUUID);
 }
 
 '''

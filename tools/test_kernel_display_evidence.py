@@ -128,6 +128,70 @@ def _build() -> Path:
 
 
 class KernelDisplayEvidenceTests(unittest.TestCase):
+    def test_independent_display_flips(self):
+        root = ROOT / 'NootedRed'
+        header = (root / 'AMDGFX9DCNDisplay.hpp').read_text()
+        source = (root / 'AMDGFX9DCNDisplay.cpp').read_text()
+        display = 'AMDRadeonX5000_AMDGFX9DCNDisplay'
+        expansion = re.search(r'struct Expansion\n    \{.*?\n    \};', header, re.S)[0]
+        methods = [re.search(r'(?:void|bool) ' + display + '::' + name + r'\(.*?\n\}', source, re.S)[0]
+                   for name in ('setCurrentDisplayOffset', 'isFlipPending')]
+        WORK.mkdir(parents=True, exist_ok=True)
+        test = WORK / 'independent-flips.cpp'
+        test.write_text('''
+#include <cassert>
+#include <cstdint>
+using UInt32 = uint32_t;
+using UInt64 = uint64_t;
+enum class AMDSwapInterval { Immediate };
+struct AMDRadeonX5000_AMDHWDisplay {};
+struct AMDDCNDisplayRegisterOffsets {
+    bool isValid = true;
+    unsigned hubpreqPrimarySurfaceAddressHigh, hubpreqPrimarySurfaceAddress;
+    unsigned hubpreqSurfaceEarliestInuseHigh, hubpreqSurfaceEarliestInuse;
+};
+struct AMDDCNDisplayRegisterShiftsMasks { bool isValid = true; unsigned primarySurfaceHi = 0xffff; };
+struct AMDDCNDisplaySavedState {};
+struct Registers {
+    UInt32 words[4]{};
+    void write(unsigned reg, UInt32 value) { words[reg] = value; }
+    UInt32 read(unsigned reg) const { return words[reg]; }
+};
+void IODelay(unsigned) { assert(false && "simulated flips complete immediately"); }
+namespace KernelDisplayEvidence {
+    bool recordFlipWait(unsigned, unsigned) { return false; }
+    void publish() {}
+}
+struct AMDRadeonX5000_AMDGFX9DCNDisplay : AMDRadeonX5000_AMDHWDisplay {
+    static constexpr unsigned MAX_SUPPORTED_DISPLAYS_RV = 4;
+''' + expansion + '''
+    Expansion state{};
+    Registers registers;
+    Expansion& getExpansion() { return state; }
+    Registers* getHWRegisters() { return &registers; }
+    static void setFlipControlRegister(AMDRadeonX5000_AMDHWDisplay*, UInt32, AMDSwapInterval) {}
+    static void setCurrentDisplayOffset(AMDRadeonX5000_AMDHWDisplay*, UInt32, UInt64);
+    static bool isFlipPending(AMDRadeonX5000_AMDHWDisplay*, UInt32);
+};
+''' + '\n'.join(methods) + '''
+int main() {
+    AMDRadeonX5000_AMDGFX9DCNDisplay display;
+    for (unsigned i = 0; i < 2; ++i) {
+        display.state.regOffs[i] = {true, 2*i+1, 2*i, 2*i+1, 2*i};
+        display.setCurrentDisplayOffset(&display, i, (UInt64(i+1) << 32) | 0x1200);
+    }
+    assert(!display.isFlipPending(&display, 0));
+    assert(!display.isFlipPending(&display, 1));
+    display.registers.words[0] = 0x3400;
+    assert(display.isFlipPending(&display, 0));
+    assert(!display.isFlipPending(&display, 1));
+}
+''')
+        exe = WORK / 'independent-flips'
+        subprocess.run(_compiler() + ['-std=c++17', '-fsanitize=address,undefined', str(test), '-o', str(exe)],
+                       check=True)
+        subprocess.run([str(exe)], check=True)
+
     def test_framebuffer_status_bits(self):
         header = (ROOT / 'NootedRed/GPUDriversAMD/Accel/HWDisplay.hpp').read_text()
         status = header.split('struct AMDHWDisplayState\n{', 1)[1].split('} status;', 1)[0] + '};'

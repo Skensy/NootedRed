@@ -91,7 +91,7 @@ protected:
         AMDDCNDisplayRegisterOffsets     regOffs[MAX_SUPPORTED_DISPLAYS_RV];
         AMDDCNDisplayRegisterShiftsMasks regShiftsMasks;
         AMDDCNDisplaySavedState          savedState[MAX_SUPPORTED_DISPLAYS_RV];
-        UInt64                           lastSubmitFlipOffset;
+        UInt64                           lastSubmitFlipOffset[MAX_SUPPORTED_DISPLAYS_RV];
     };
 
     PWDeclareAbstractRuntimeMCWithExpansion(AMDRadeonX5000_AMDGFX9DCNDisplay, Expansion)
