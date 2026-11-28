@@ -45,6 +45,9 @@ Lloop:
     cmpq $0x100000, %rax        // 超过 1 MiB 的记录视为异常
     ja Lnext
     movq %rbx, %r9              // 填充终点，先取容量尾
+    movq %r15, %rdi             // First byte not occupied by an overlapping stream.
+    cmpq $1, %r13
+    je Lscan_tail
     xorl %r8d, %r8d             // j
 Loverlap:
     cmpq %r13, %r8
@@ -57,23 +60,67 @@ Loverlap:
     movq 776(%rax), %rax
     testq %rax, %rax
     je Loverlap_next
-    movq 8(%rax), %rax          // 同批另一命令缓冲的起点
-    cmpq %r15, %rax
-    jb Loverlap_next            // 在本缓冲已用区之前
-    cmpq %r9, %rax
+    movq 8(%rax), %rdx          // 同批另一命令缓冲的起点
+    testq %rdx, %rdx
+    je Loverlap_next
+    cmpq %r11, %rdx
+    je Loverlap_prefix          // Aliases of the same allocation can have different used ends.
+    cmpq %r15, %rdx
+    jb Loverlap_prefix
+    cmpq %r9, %rdx
     jae Loverlap_next           // 已越过当前终点
-    movq %rax, %r9              // 不覆盖它的命令流
+    movq %rdx, %r9              // 不覆盖它的命令流
+    jmp Loverlap_next
+Loverlap_prefix:
+    // An earlier stream may still have live commands inside this tail.
+    movq 24(%rax), %rax
+    cmpq %rax, %rdi
+    cmovbq %rax, %rdi
 Loverlap_next:
     incq %r8
     jmp Loverlap
 Loverlap_done:
-    // A sibling stream may start between words. Round down before any wide access.
+    // Only complete words between the two protected boundaries may be filled.
     andq $-4, %r9
+    cmpq %r9, %rdi
+    jae Lnext
+    addq $3, %rdi
+    andq $-4, %rdi
+Lscan_tail:
     movq %r9, %rax
-    subq %r15, %rax
+    subq %rdi, %rax
     je Lnext
-    movq %r15, %rdi
     movabsq $0x8000000080000000, %rdx
+    cmpq $128, %rax
+    jb Lscalar
+    // Reused buffers often start with stale data. Enter the fill directly in that case.
+    cmpq %rdx, (%rdi)
+    jne Lfill_suffix
+    // SSE2 is part of the user-space x86-64 ABI. Keep every load within this tail.
+    pcmpeqd %xmm0, %xmm0
+    pslld $31, %xmm0
+Lcheck_vector:
+    movdqu (%rdi), %xmm1
+    movdqu 16(%rdi), %xmm2
+    movdqu 32(%rdi), %xmm3
+    movdqu 48(%rdi), %xmm4
+    pcmpeqd %xmm0, %xmm1
+    pcmpeqd %xmm0, %xmm2
+    pcmpeqd %xmm0, %xmm3
+    pcmpeqd %xmm0, %xmm4
+    pand %xmm2, %xmm1
+    pand %xmm4, %xmm3
+    pand %xmm3, %xmm1
+    pmovmskb %xmm1, %ecx
+    cmpl $65535, %ecx
+    jne Lfill_suffix
+    addq $64, %rdi
+    subq $64, %rax
+    cmpq $64, %rax
+    jae Lcheck_vector
+    testq %rax, %rax
+    je Lnext
+Lscalar:
     cmpq $32, %rax
     jb Lcheck_word
 Lcheck_block:

@@ -221,7 +221,8 @@ kern_return_t installSubmitGuard(vm_map_t map, const UInt64 base, bool& fresh, S
         {
             return KERN_INVALID_ARGUMENT;
         }
-        UInt8 existing[sizeof(Payload)], expected[sizeof(Payload)];
+        auto& existing = workspace.observed;
+        UInt8 expected[sizeof(Payload)];
         memcpy(expected, Payload, sizeof(expected));
         const UInt64 continuation = method + MethodPatchSize;
         memcpy(expected + PayloadJumpOffset, &continuation, sizeof(continuation));
@@ -750,7 +751,7 @@ void UserSurfaceSync::init(KernelPatcher& patcher)
     computeScratch = srdShared = submitGuard;
     NRed::singleton().setProp32("NRedDisplayFixVersion", 3);
     NRed::singleton().setProp32("NRedSubmitGuardVersion", 1);
-    NRed::singleton().setProp32("NRedSubmitGuardRevision", 7);
+    NRed::singleton().setProp32("NRedSubmitGuardRevision", 8);
     NRed::singleton().setProp32("NRedImmediateSyncVersion", 1);
     NRed::singleton().setProp32("NRedImmediateSyncRevision", 4);
     NRed::singleton().setProp32("NRedSrdSharedVersion", 1);

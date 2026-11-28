@@ -1,5 +1,6 @@
 """在 CPU 模拟缓冲上执行真实提交守卫，不创建 Metal 设备或提交 GPU 命令。"""
 import ctypes
+from itertools import permutations
 import mmap
 from pathlib import Path
 import struct
@@ -112,14 +113,41 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(self.guard.run(words, streams=[(0, 3, 8), (5, 8, 8)]),
                          words[:3] + [0x80000000] * 2 + words[5:])
 
+    def test_live_prefix_of_overlapping_streams_is_preserved(self):
+        words = list(range(48))
+        # Used ranges overlap the first tail from the left, including a shared start.
+        # The last stream bounds the right edge. The result must not depend on submit order.
+        for start in (0, 2):
+            streams = [(0, 5, 48), (start, 11, 11), (3, 17, 17), (36, 48, 48)]
+            expected = words[:17] + [0x80000000] * 19 + words[36:]
+            for order in permutations(streams):
+                with self.subTest(order=order):
+                    self.assertEqual(self.guard.run(words, streams=order), expected)
+
+    def test_empty_alias_uses_largest_live_prefix(self):
+        words = list(range(19))
+        for end in (0, 7, 19):
+            streams = [(0, 0, 19), (0, end, 19)]
+            for order in permutations(streams):
+                self.assertEqual(self.guard.run(words, streams=order),
+                                 words[:end] + [0x80000000] * (19 - end))
+
+    def test_left_overlap_can_cover_part_of_a_word_or_the_entire_tail(self):
+        words = [7] * 32
+        for used in (23, 24, 25, 62, 63, 64, 65, 100):
+            streams = [(0, 16, 64), (8, used, used)]
+            first = min(16, (used + 3) // 4)
+            self.assertEqual(self.guard.run_bytes(words, streams),
+                             words[:first] + [0x80000000] * (16 - first) + words[16:])
+
     def test_tail_lengths_alignments_and_partial_blocks(self):
         filler = 0x80000000
-        for used in (4, 5):
-            for length in (*range(26), 63, 64, 65, 127, 128, 129, 257):
+        for used in (4, 5, 6, 7):
+            for length in (*range(26), 31, 32, 33, 47, 48, 49, 63, 64, 65, 127, 128, 129, 257):
                 stop = used + length
                 expected = [7] * used + [filler] * length + [11] * 9
                 streams = [(0, used, len(expected)), (stop, len(expected), len(expected))]
-                for dirty in (None, 0, 1, 7, 8, 9, length // 2, length - 1):
+                for dirty in (None, *range(min(17, length)), length // 2, length - 1):
                     words = expected.copy()
                     if dirty is not None and 0 <= dirty < length:
                         words[used + dirty] = 0

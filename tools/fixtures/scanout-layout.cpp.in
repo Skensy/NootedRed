@@ -1,0 +1,145 @@
+// Exercise the production display-info callback with deterministic framebuffer and AddrLib responses.
+#include <cassert>
+#include <cstring>
+#include <vector>
+#include <IOKit/graphics/IOGraphicsTypes.h>
+#include <GPUDriversAMD/AddrLib.hpp>
+#include <GPUDriversAMD/FB/FramebufferInfo.hpp>
+
+struct OSData { const void* getBytesNoCopy() const { return nullptr; } };
+#define OSDynamicCast(type, value) (value)
+#define OSSafeReleaseNULL(value) (void)(value)
+#define DBGLOG(...)
+constexpr int ATTRIBUTE_WSAA = 0, ATTRIBUTE_DISPLAY_PIPE_TRANSACTION = 1;
+
+struct IOFramebuffer {
+    bool modeOK{true}, pixelsOK{true}, timingOK{true}, backed{true};
+    UInt32 width{1920}, height{1080}, scaledW{1920}, scaledH{1080};
+    auto getAttribute(int, uintptr_t*) { return kIOReturnUnsupported; }
+    OSData* getProperty(const char*) { return nullptr; }
+    void* getApertureRange(int) { return nullptr; }
+    void* getVRAMRange() { return nullptr; }
+    auto getAttributeForConnection(IOIndex, int, uintptr_t*) { return kIOReturnUnsupported; }
+    auto getCurrentDisplayMode(IODisplayModeID*, IOIndex*) { return modeOK ? kIOReturnSuccess : kIOReturnError; }
+    auto getPixelInformation(IODisplayModeID, IOIndex, int, IOPixelInformation* pixels) {
+        if (!pixelsOK) { return kIOReturnError; }
+        pixels->activeWidth = width;
+        pixels->activeHeight = height;
+        pixels->bitsPerPixel = 32;
+        pixels->bitsPerComponent = 10;
+        pixels->bytesPerRow = width * 4;
+        return kIOReturnSuccess;
+    }
+    auto getInformationForDisplayMode(IODisplayModeID, IODisplayModeInformation* mode) {
+        mode->flags = backed ? kDisplayModeAcceleratorBackedFlag : 0;
+        return kIOReturnSuccess;
+    }
+    auto getTimingInfoForDisplayMode(IODisplayModeID, IOTimingInformation* timing) {
+        timing->detailedInfo.v2.horizontalActive = scaledW;
+        timing->detailedInfo.v2.verticalActive = scaledH;
+        return timingOK ? kIOReturnSuccess : kIOReturnError;
+    }
+};
+
+constexpr unsigned MACOS_13 = 13;
+constexpr unsigned currentKernelVersion() { return MACOS_13; }
+template<class T> constexpr T getBit(T n) { return T(1) << n; }
+
+#include "display-layout-types.inc"
+AMDHWDisplayState::Status::Constants AMDHWDisplayState::Status::constants;
+
+struct AlignManager {
+    std::vector<ADDR2_COMPUTE_SURFACE_INFO_INPUT> queries;
+    bool failNext{false};
+    UInt32 getAddrFormat(ATIPixelMode) { return 15; }
+    UInt32 getPreferredSwizzleMode2(ADDR2_COMPUTE_SURFACE_INFO_INPUT*) { return 25; }
+    auto getSurfaceInfo2(ADDR2_COMPUTE_SURFACE_INFO_INPUT* in, ADDR2_COMPUTE_SURFACE_INFO_OUTPUT* out) {
+        queries.push_back(*in);
+        if (failNext) { failNext = false; return kIOReturnError; }
+        out->pitch = (in->width + 255) & ~255U;
+        out->height = (in->height + 63) & ~63U;
+        out->baseAlign = 65536;
+        return kIOReturnSuccess;
+    }
+};
+
+struct AMDRadeonX5000_AMDHWDisplay {
+    AMDHWDisplayState state{};
+    AMDHWDisplayState::Status combined{};
+    ATIFEDSParamInfo2 feds{};
+    CRTHWSpecificInfo crt{};
+    UInt32 swizzle{}, savedSwizzle{}, wsaa{}, viewportY{}, viewportH{}, scaler{};
+    AddrResourceType resource{};
+    ADDR2_COMPUTE_SURFACE_INFO_OUTPUT output{};
+    AlignManager manager;
+    UInt64 visible{1ULL << 30};
+    auto* displayStates() { return &state; }
+    auto& combinedStatus() { return combined; }
+    UInt32 supportedDisplayCount() { return 1; }
+    auto* fedsParamInfo() { return &feds; }
+    auto* crtHWSpecificInfos() { return &crt; }
+    auto* wsaaAttributes() { return &wsaa; }
+    auto* viewportStartYs() { return &viewportY; }
+    auto* viewportHeights() { return &viewportH; }
+    auto* scalerFlags() { return &scaler; }
+    auto* swizzleModes() { return &swizzle; }
+    auto* savedSwizzleModes() { return &savedSwizzle; }
+    auto* savedResourceTypes() { return &resource; }
+    auto* surfInfoOutputs() { return &output; }
+    auto* getHWInterface() { return this; }
+    auto* getHWMemory() { return this; }
+    auto getVisibleSize() { return visible; }
+    auto* getHWAlignManager() { return &manager; }
+    void getDisplayModeViewportSpecificInfo(UInt32, UInt32*, UInt32*) {}
+    bool isDisplayInterlaceEnabled(UInt32) { return false; }
+    ATIPixelMode getPixelMode(CRTHWDepth, CRTHWFormat) { return ATIPixelMode::C_2_10_10_10; }
+    ATIFormat getPixelFormat(ATIPixelMode) { return ATIFormat::ARGB2101010; }
+};
+struct {
+    void calcAndSetVrrTimestampInfo(AMDRadeonX5000_AMDHWDisplay*, FramebufferInfo*, const IOTimingInformation&) {}
+} vrrConstants;
+
+UInt64 alignValue(UInt64 size) { return (size + 4095) & ~4095ULL; }
+namespace X5000 {
+constexpr UInt64 page_size = 4096;
+#include "display-layout-callback.inc"
+}
+
+int main() {
+    AMDRadeonX5000_AMDHWDisplay display;
+    IOFramebuffer fb;
+    FramebufferInfo out{};
+    auto& queries = display.manager.queries;
+    auto query = [&](bool enabled = true) {
+        queries.clear();
+        return X5000::fixedGetDisplayInfo(&display, 0, enabled, false, &fb, &out);
+    };
+    assert(query());
+    assert(queries.size() == 1);
+    assert(out.size == 1920 * 1088 * 4 && out.savedSize == 2048 * 1088 * 4);
+    fb.scaledW = 1280;
+    fb.scaledH = 720;
+    assert(query() && queries.size() == 2);
+    assert(queries[1].width == 1280 && queries[1].height == 720);
+    assert(queries[0].swizzleMode == queries[1].swizzleMode && queries[0].format == queries[1].format);
+    assert(out.savedSize == 1280 * 768 * 4);
+    fb.scaledW = fb.width;
+    fb.scaledH = fb.height;
+    display.manager.failNext = true;
+    assert(query() && queries.size() == 2);
+    assert(out.size == 0 && out.savedSize == 2048 * 1088 * 4);
+    fb.timingOK = false;
+    assert(query() && queries.size() == 1 && out.savedSize == out.size);
+    fb.timingOK = true;
+    fb.backed = false;
+    assert(query() && queries.size() == 1 && out.savedSize == out.size);
+    fb.backed = true;
+    fb.pixelsOK = false;
+    assert(!query() && queries.empty() && out.size == 0 && out.savedSize == 0);
+    assert(!display.combined.isAccelBacked() && display.feds.crtIndex == 0);
+    fb.modeOK = false;
+    assert(!query() && queries.empty());
+    assert(query(false) && queries.empty());
+    fb.modeOK = fb.pixelsOK = true;
+    assert(query() && queries.size() == 1 && out.savedSize == 2048 * 1088 * 4);
+}

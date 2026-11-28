@@ -128,6 +128,26 @@ def _build() -> Path:
 
 
 class KernelDisplayEvidenceTests(unittest.TestCase):
+    def test_scanout_layout_queries(self):
+        root = ROOT / 'NootedRed'
+        headers = '\n'.join((root / 'GPUDriversAMD/Accel' / name).read_text()
+                            for name in ('HWDisplay.hpp', 'HWAlignManager.hpp'))
+        definitions = [re.search(r'enum struct ' + name + r'\b[^}]+\};', headers)[0]
+                       for name in ('CRTHWDepth', 'CRTHWFormat', 'ATIPixelMode', 'ATIFormat')]
+        for name in ('AMDHWDisplayState', 'ATIFEDSParamInfo2', 'CRTHWSpecificInfo'):
+            definitions.append(re.search(r'struct ' + name + r'\n\{.*?\n\};', headers, re.S)[0])
+        source = (root / 'X5000.cpp').read_text()
+        start = source.index('bool X5000::fixedGetDisplayInfo')
+        end = source.index('void X5000::fixedGetSurfaceInfo', start)
+        WORK.mkdir(parents=True, exist_ok=True)
+        (WORK / 'display-layout-types.inc').write_text('\n'.join(definitions))
+        (WORK / 'display-layout-callback.inc').write_text(source[start:end].replace('X5000::', '', 1))
+        executable = WORK / 'scanout-layout'
+        subprocess.run(_compiler() + ['-std=c++17', '-O2', '-fsanitize=address,undefined', '-I' + str(root),
+                                      '-I' + str(WORK), '-x', 'c++', str(ROOT / 'tools/fixtures/scanout-layout.cpp.in'),
+                                      '-o', str(executable)], check=True)
+        subprocess.run([str(executable)], check=True)
+
     def test_independent_display_flips(self):
         root = ROOT / 'NootedRed'
         header = (root / 'AMDGFX9DCNDisplay.hpp').read_text()

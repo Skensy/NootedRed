@@ -35,13 +35,13 @@
 | `NootedRed/UserSequoiaSurfaceData.hpp` | `447c7f6161326d34a2a6a89df0e09ee5e76a1f39d31b463eda42c65e987c5883` |
 | `NootedRed/UserSharedCache.hpp` | `b8f4e5a5004b547f7020871d0173f292b287de31dd6ce2a79dde1db1ff62c173` |
 | `NootedRed/UserSonomaSurfaceData.hpp` | `4dc2a7781906b5682968040249e4c4a9fd99a4635b51ed69869211862cf6c523` |
-| `NootedRed/UserSubmitGuardData.hpp` | `23ea6ae73c452d04e9c7d5028a37d0a0542df9f928669f2654d1897a1fae1d85` |
+| `NootedRed/UserSubmitGuardData.hpp` | `bed8a615b699ecef57109bb775f7576ee8cfef1a717173139bc2b77fc075b5da` |
 | `NootedRed/UserSurfaceConstructorData.hpp` | `8a8b5a05c9b06c11f29a565b3c9096c5bbc9fc940e00e3c0c9af9be2d175bfd2` |
-| `NootedRed/UserSurfaceSync.cpp` | `31e0a46d693e4cac06df942a38a9406feebea5febb4269f04830f7db4c518b0a` |
+| `NootedRed/UserSurfaceSync.cpp` | `63de6e5a3c50a2f50ced1d4157cc1b12d3912eabb9b75adc7935d92ddae50327` |
 | `NootedRed/UserSurfaceSyncData.hpp` | `76e288923a8750cd9bfdf7a495d05c3211b785b1af071b81d10431fb2d033ea4` |
 | `NootedRed/UserSurfaceSyncResolver.hpp` | `614636626a08c7d1b1632b7641dd856fa3e68dcb17527f019d69548aafb6f846` |
 | `NootedRed/UserVideoDecode.cpp` | `9deca9c333b32ab274d51df473e28063a4f0a3a05e0aa0af8176bcd2258c4c4d` |
-| `NootedRed/VPF/DisplayManifestData.hpp` | `20f9c8af318f144710c5eeee1f63ee99bad4798d78bf3a99b4013ac9737d4260` |
+| `NootedRed/VPF/DisplayManifestData.hpp` | `dced49404ec5bf76bccba98afb0aa82ce0c2f411bde8e7318d5a54836c1425c7` |
 | `NootedRed/VPF/DisplayPlan.hpp` | `58af326be437dcf0fcf0b5eebc2b815a07ad440f2dcd6d8ac1c82d5e726a7006` |
 | `NootedRed/VPF/DisplayPlanAdapters.hpp` | `c811f717d97356c911a9bdb8c8921ac0a57ea4d27eb9e9a335d12b9bbe60288a` |
 | `NootedRed/VPF/ExecutableTrampolineResource.hpp` | `b2a6737b7a4833802ac7ab67fefed436390a9ed61f03773a6b854ce93e5ca0d5` |
@@ -50,7 +50,7 @@
 | `NootedRed/VPF/ResolutionIdentity.hpp` | `6dde71324b6caf51b84f26c90fff6b1d2c43eb5bbb44df9b3a952f6774820ce9` |
 | `NootedRed/VPF/ValidatedPageBackend.hpp` | `7a8fbf89f88a4952a4fa6f710986d356320660d8054e0593567648de72e16bf3` |
 | `NootedRed/VPF/VerifiedPatchPlan.hpp` | `f21f84aff90a12f02c0af3157dafde7a9956f51af30d58a916a435bd62b5d7d4` |
-| `NootedRed/X5000.cpp` | `963ce24cf28faf5a11ea2c1e839ae2aaeb64b5791346227a28d8352c27c43787` |
+| `NootedRed/X5000.cpp` | `b18e55ad547b712faacf8c774f69a500f92559130a5fd6369c1bbcee1ba94c5a` |
 | `NootedRed/X6000FB.cpp` | `aefd17aaf24fcfdad36b93e4401707fbbed3414544b5478c99075354b33e41e3` |
 | `tools/build_cache_section_targets.py` | `e227011183e39724a714d4bec0066da1ec098f5d90a8f1271f757b5c8de46b7e` |
 | `tools/build_opengl_patch.py` | `0427baa3682aafab4f7cd1601ba9965347cbd0e3b09c977cce54af35caf0f306` |
