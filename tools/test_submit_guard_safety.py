@@ -43,13 +43,16 @@ class Guard:
                                     ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint64)(self.address)
 
     def run(self, words, used=None, streams=None):
-        memory = (ctypes.c_uint32 * len(words))(*words)
-        start = ctypes.addressof(memory)
         used = len(words) if used is None else used
         specifications = [(0, used, len(words))] if streams is None else streams
+        return self.run_bytes(words, [(begin * 4, end * 4, limit * 4) for begin, end, limit in specifications])
+
+    def run_bytes(self, words, specifications):
+        memory = (ctypes.c_uint32 * len(words))(*words)
+        start = ctypes.addressof(memory)
         records, objects = [], []
         for begin, end, limit in specifications:
-            record = (ctypes.c_uint64 * 8)(0, start + begin * 4, start + limit * 4, start + end * 4)
+            record = (ctypes.c_uint64 * 8)(0, start + begin, start + limit, start + end)
             obj = ctypes.create_string_buffer(784)
             struct.pack_into('<Q', obj, 776, ctypes.addressof(record))
             records.append(record)
@@ -108,6 +111,31 @@ class SafetyTests(unittest.TestCase):
         words = [0xC0016900, 7, 0, 0, 0, 0xC0016900, 8, 0]
         self.assertEqual(self.guard.run(words, streams=[(0, 3, 8), (5, 8, 8)]),
                          words[:3] + [0x80000000] * 2 + words[5:])
+
+    def test_tail_lengths_alignments_and_partial_blocks(self):
+        filler = 0x80000000
+        for used in (4, 5):
+            for length in (*range(26), 63, 64, 65, 127, 128, 129, 257):
+                stop = used + length
+                expected = [7] * used + [filler] * length + [11] * 9
+                streams = [(0, used, len(expected)), (stop, len(expected), len(expected))]
+                for dirty in (None, 0, 1, 7, 8, 9, length // 2, length - 1):
+                    words = expected.copy()
+                    if dirty is not None and 0 <= dirty < length:
+                        words[used + dirty] = 0
+                    with self.subTest(used=used, length=length, dirty=dirty):
+                        self.assertEqual(self.guard.run(words, streams=streams), expected)
+
+    def test_partial_word_at_sibling_boundary_is_untouched(self):
+        filler = 0x80000000
+        words = [7] * 72
+        limit = len(words) * 4
+        for count in (0, 1, 7, 8, 15, 16, 31, 32, 63):
+            for extra in (1, 2, 3):
+                sibling = (count + 1) * 4 + extra
+                streams = [(0, 4, limit), (sibling, limit, limit)]
+                self.assertEqual(self.guard.run_bytes(words, streams),
+                                 [7] + [filler] * count + [7] * (len(words) - count - 1))
 
 
 if __name__ == '__main__':

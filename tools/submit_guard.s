@@ -67,27 +67,69 @@ Loverlap_next:
     incq %r8
     jmp Loverlap
 Loverlap_done:
+    // A sibling stream may start between words. Round down before any wide access.
+    andq $-4, %r9
     movq %r9, %rax
-    subq %r15, %rax             // 可填充字节数
-    andq $-4, %rax
-    cmpq $4, %rax
-    jb Lnext
-    xorl %esi, %esi
-Lcheck:
-    cmpq %rax, %rsi
-    jae Lnext                   // 整段已是 filler，无需改写
-    cmpl $0x80000000, (%r15,%rsi)
-    jne Lfill
-    addq $4, %rsi
-    jmp Lcheck
-Lfill:
-    xorl %esi, %esi
-Lfill_loop:
-    cmpq %rax, %rsi
-    jae Lnext
-    movl $0x80000000, (%r15,%rsi)
-    addq $4, %rsi
-    jmp Lfill_loop
+    subq %r15, %rax
+    je Lnext
+    movq %r15, %rdi
+    movabsq $0x8000000080000000, %rdx
+    cmpq $32, %rax
+    jb Lcheck_word
+Lcheck_block:
+    cmpq %rdx, (%rdi)
+    jne Lfill_suffix
+    cmpq %rdx, 8(%rdi)
+    jne Lfill_suffix
+    cmpq %rdx, 16(%rdi)
+    jne Lfill_suffix
+    cmpq %rdx, 24(%rdi)
+    jne Lfill_suffix
+    addq $32, %rdi
+    subq $32, %rax
+    cmpq $32, %rax
+    jae Lcheck_block
+    // At most seven complete words remain.
+    cmpq %r9, %rdi
+    je Lnext
+Lcheck_word:
+    cmpl %edx, (%rdi)
+    jne Lfill_words
+    addq $4, %rdi
+    cmpq %r9, %rdi
+    jb Lcheck_word
+    jmp Lnext
+Lfill_words:
+    movl %edx, (%rdi)
+    addq $4, %rdi
+    cmpq %r9, %rdi
+    jb Lfill_words
+    jmp Lnext
+Lfill_suffix:
+    // Start at the first unverified block. Use direct stores for short suffixes.
+    cmpq $512, %rax
+    jae Lfill_bulk
+Lfill_block:
+    movq %rdx, (%rdi)
+    movq %rdx, 8(%rdi)
+    movq %rdx, 16(%rdi)
+    movq %rdx, 24(%rdi)
+    addq $32, %rdi
+    subq $32, %rax
+    cmpq $32, %rax
+    jae Lfill_block
+    testq %rax, %rax
+    jne Lfill_words
+    jmp Lnext
+Lfill_bulk:
+    // Bulk-store pairs, then store the last word if the suffix length is odd.
+    movq %rax, %rcx
+    shrq $3, %rcx
+    movq %rdx, %rax
+    rep stosq
+    cmpq %r9, %rdi
+    je Lnext
+    movl %eax, (%rdi)
 Lnext:
     incq %r14
     jmp Lloop

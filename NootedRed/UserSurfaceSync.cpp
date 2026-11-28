@@ -750,7 +750,7 @@ void UserSurfaceSync::init(KernelPatcher& patcher)
     computeScratch = srdShared = submitGuard;
     NRed::singleton().setProp32("NRedDisplayFixVersion", 3);
     NRed::singleton().setProp32("NRedSubmitGuardVersion", 1);
-    NRed::singleton().setProp32("NRedSubmitGuardRevision", 6);
+    NRed::singleton().setProp32("NRedSubmitGuardRevision", 7);
     NRed::singleton().setProp32("NRedImmediateSyncVersion", 1);
     NRed::singleton().setProp32("NRedImmediateSyncRevision", 4);
     NRed::singleton().setProp32("NRedSrdSharedVersion", 1);
