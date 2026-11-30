@@ -193,6 +193,139 @@ namespace UserSharedCache
         }
     };
 
+    // Indice della image table già visto per un path in una cache identica (base, dimensione, UUID, tabella).
+    // È solo un suggerimento: chi lo usa rilegge la voce e il path dalla memoria del processo corrente, quindi
+    // un indice errato produce al massimo una scansione completa. Seqlock senza attese: i lettori che trovano
+    // una scrittura in corso considerano il memo vuoto, gli scrittori concorrenti rinunciano a pubblicare.
+    struct DirectoryMemo
+    {
+        static constexpr UInt32 KeyCount = 4, ItemCount = 48;
+
+        struct Key
+        {
+            UInt64 base, size, uuidLow, uuidHigh;
+            UInt32 imagesOffset, imageCount;
+        };
+
+        struct Item
+        {
+            UInt64 pathHash;
+            UInt32 pathSize, index;
+        };
+
+        struct Slot
+        {
+            Key    key;
+            UInt32 valid, count;
+            Item   items[ItemCount];
+        };
+
+        UInt32 sequence{0}, writer{0}, nextSlot{0};
+        Slot   slots[KeyCount]{};
+
+        static UInt64 hash(const char* path, UInt32 size)
+        {
+            UInt64 value = 0xCBF29CE484222325ULL;
+            for (UInt32 i = 0; i < size; ++i) {
+                value ^= static_cast<UInt8>(path[i]);
+                value *= 0x100000001B3ULL;
+            }
+            return value;
+        }
+
+        static UInt64 load(const UInt64& value) { return __atomic_load_n(&value, __ATOMIC_RELAXED); }
+        static UInt32 load(const UInt32& value) { return __atomic_load_n(&value, __ATOMIC_RELAXED); }
+        static void   store(UInt64& value, UInt64 next) { __atomic_store_n(&value, next, __ATOMIC_RELAXED); }
+        static void   store(UInt32& value, UInt32 next) { __atomic_store_n(&value, next, __ATOMIC_RELAXED); }
+
+        static bool sameKey(const Key& stored, const Key& key)
+        {
+            return load(stored.base) == key.base && load(stored.size) == key.size
+                   && load(stored.uuidLow) == key.uuidLow && load(stored.uuidHigh) == key.uuidHigh
+                   && load(stored.imagesOffset) == key.imagesOffset && load(stored.imageCount) == key.imageCount;
+        }
+
+        // Riempie indices[i] per ogni path richiesto; false se manca anche un solo path o se c'è una scrittura.
+        bool lookup(const Key& key, const UInt64* hashes, const UInt32* sizes, UInt32 count, UInt32* indices) const
+        {
+            const auto before = __atomic_load_n(&sequence, __ATOMIC_ACQUIRE);
+            if (before & 1) { return false; }
+            bool found = false;
+            for (UInt32 s = 0; s < KeyCount && !found; ++s) {
+                const auto& slot = slots[s];
+                if (!load(slot.valid) || !sameKey(slot.key, key)) { continue; }
+                const auto stored = load(slot.count);
+                found             = stored <= ItemCount;
+                for (UInt32 r = 0; found && r < count; ++r) {
+                    bool hit = false;
+                    for (UInt32 i = 0; i < stored; ++i) {
+                        if (load(slot.items[i].pathHash) == hashes[r] && load(slot.items[i].pathSize) == sizes[r]) {
+                            indices[r] = load(slot.items[i].index);
+                            hit        = true;
+                            break;
+                        }
+                    }
+                    found = hit;
+                }
+            }
+            __atomic_thread_fence(__ATOMIC_ACQUIRE);
+            return found && __atomic_load_n(&sequence, __ATOMIC_RELAXED) == before;
+        }
+
+        void publish(const Key& key, const UInt64* hashes, const UInt32* sizes, const UInt32* indices, UInt32 count)
+        {
+            if (count == 0 || __atomic_exchange_n(&writer, 1U, __ATOMIC_ACQUIRE) != 0) { return; }
+            const auto start = __atomic_load_n(&sequence, __ATOMIC_RELAXED);
+            __atomic_store_n(&sequence, start + 1, __ATOMIC_RELAXED);
+            __atomic_thread_fence(__ATOMIC_RELEASE);
+            UInt32 target = KeyCount;
+            for (UInt32 s = 0; s < KeyCount; ++s) {
+                if (load(slots[s].valid) && sameKey(slots[s].key, key)) {
+                    target = s;
+                    break;
+                }
+            }
+            if (target == KeyCount) {
+                target    = nextSlot % KeyCount;
+                nextSlot  = (target + 1) % KeyCount;
+                auto& fresh = slots[target];
+                store(fresh.valid, 0U);
+                store(fresh.count, 0U);
+                store(fresh.key.base, key.base);
+                store(fresh.key.size, key.size);
+                store(fresh.key.uuidLow, key.uuidLow);
+                store(fresh.key.uuidHigh, key.uuidHigh);
+                store(fresh.key.imagesOffset, key.imagesOffset);
+                store(fresh.key.imageCount, key.imageCount);
+                store(fresh.valid, 1U);
+            }
+            auto& slot = slots[target];
+            for (UInt32 r = 0; r < count; ++r) {
+                const auto stored = load(slot.count);
+                UInt32     item   = stored;
+                for (UInt32 i = 0; i < stored; ++i) {
+                    if (load(slot.items[i].pathHash) == hashes[r] && load(slot.items[i].pathSize) == sizes[r]) {
+                        item = i;
+                        break;
+                    }
+                }
+                if (item == ItemCount) { break; }
+                store(slot.items[item].pathHash, hashes[r]);
+                store(slot.items[item].pathSize, sizes[r]);
+                store(slot.items[item].index, indices[r]);
+                if (item == stored) { store(slot.count, stored + 1); }
+            }
+            __atomic_store_n(&sequence, start + 2, __ATOMIC_RELEASE);
+            __atomic_store_n(&writer, 0U, __ATOMIC_RELEASE);
+        }
+    };
+
+    inline DirectoryMemo& directoryMemo()
+    {
+        static DirectoryMemo value{};
+        return value;
+    }
+
     __attribute__((noinline))
     inline bool imageForCache(Input& input, UInt64 base, Image& image, const char* pathName, UInt32 pathSize)
     {
@@ -258,7 +391,83 @@ namespace UserSharedCache
             const auto& ref = next->imageRefs[i];
             if (!ref.path || ref.size == 0 || ref.size > pathReadSize) { next = nullptr; }
         }
-        for (UInt32 i = 0; !input.tableRead && i < imageCount;) {
+        // Path cercati da questa scansione: selezione corrente, path richiesto se fuori selezione, prefetch.
+        constexpr UInt32 MaxWanted = 33;
+        const char*      wantedPaths[MaxWanted];
+        UInt32           wantedSizes[MaxWanted], wantedIndices[MaxWanted];
+        UInt64           wantedHashes[MaxWanted];
+        UInt32           wantedCount = 0;
+        bool             memoUsable  = !input.tableRead && !input.failed;
+        const auto       want        = [&](const char* path, UInt32 pathLength)
+        {
+            for (UInt32 w = 0; w < wantedCount; ++w) {
+                if (wantedSizes[w] == pathLength && memcmp(wantedPaths[w], path, pathLength) == 0) { return; }
+            }
+            if (wantedCount == MaxWanted) {
+                memoUsable = false;
+                return;
+            }
+            wantedPaths[wantedCount]    = path;
+            wantedSizes[wantedCount]    = pathLength;
+            wantedIndices[wantedCount]  = imageCount;
+            wantedHashes[wantedCount++] = DirectoryMemo::hash(path, pathLength);
+        };
+        for (UInt32 p = 0; memoUsable && p < input.imageCount; ++p) { want(input.imageRefs[p].path, input.imageRefs[p].size); }
+        if (memoUsable && requestedSlot == input.imageCount) { want(pathName, pathSize); }
+        for (UInt32 p = 0; memoUsable && next && p < next->imageCount; ++p) {
+            want(next->imageRefs[p].path, next->imageRefs[p].size);
+        }
+        bool               memoHit = false;
+        DirectoryMemo::Key memoKey{base, size, wide(header + 88), wide(header + 96), imagesOffset, imageCount};
+        if (memoUsable && wantedCount != 0
+            && directoryMemo().lookup(memoKey, wantedHashes, wantedSizes, wantedCount, wantedIndices))
+        {
+            // Ogni voce si riverifica nella memoria del processo: indirizzo, path esatto e limiti come nella scansione.
+            const auto savedNext = next;
+            bool       verified  = true;
+            for (UInt32 w = 0; verified && w < wantedCount; ++w) {
+                const auto index = wantedIndices[w];
+                // entries è libero fino alla scansione: voce nei primi 32 byte, path (≤ 256) da 64.
+                auto*      path  = reinterpret_cast<char*>(entries + 64);
+                verified = index < imageCount
+                           && input.read(base + imagesOffset + static_cast<UInt64>(index) * 32, entries, 32);
+                if (!verified) { break; }
+                const auto pathOffset = word(entries + 24);
+                const auto address    = wide(entries);
+                verified = metadata.contains(base + pathOffset, wantedSizes[w])
+                           && input.read(base + pathOffset, path, wantedSizes[w])
+                           && memcmp(path, wantedPaths[w], wantedSizes[w]) == 0 && address >= unslid
+                           && address - unslid < size;
+                if (!verified) { break; }
+                for (UInt32 p = 0; p < input.imageCount; ++p) {
+                    const auto& ref = input.imageRefs[p];
+                    if (ref.size == wantedSizes[w] && memcmp(ref.path, path, ref.size) == 0) {
+                        input.imageAddresses[p] = address + slide;
+                    }
+                }
+                for (UInt32 p = 0; next && p < next->imageCount; ++p) {
+                    const auto& ref = next->imageRefs[p];
+                    if (ref.size == wantedSizes[w] && memcmp(ref.path, path, ref.size) == 0) {
+                        next->imageAddresses[p] = address + slide;
+                    }
+                }
+                if (requestedSlot == input.imageCount && pathSize == wantedSizes[w]
+                    && memcmp(path, pathName, pathSize) == 0)
+                {
+                    imageAddress = address + slide;
+                }
+            }
+            if (verified) { memoHit = true; }
+            else {
+                // Il suggerimento non regge: ripartire da zero con la scansione completa e un budget non esaurito.
+                if (input.failed) { return false; }
+                memset(input.imageAddresses, 0, sizeof(input.imageAddresses));
+                if (savedNext) { memset(savedNext->imageAddresses, 0, sizeof(savedNext->imageAddresses)); }
+                imageAddress = 0;
+                for (UInt32 w = 0; w < wantedCount; ++w) { wantedIndices[w] = imageCount; }
+            }
+        }
+        for (UInt32 i = 0; !memoHit && !input.tableRead && i < imageCount;) {
             const auto count = imageCount - i < 16 ? imageCount - i : 16;
             if (!input.read(base + imagesOffset + static_cast<UInt64>(i) * 32, entries, count * 32)) { return false; }
             for (UInt32 j = 0; j < count; ++j) {
@@ -282,6 +491,11 @@ namespace UserSharedCache
                     return false;
                 }
                 const auto address = wide(entry);
+                for (UInt32 w = 0; memoUsable && w < wantedCount; ++w) {
+                    if (memcmp(path, wantedPaths[w], wantedSizes[w]) != 0) { continue; }
+                    // Un path ripetuto non entra nel memo: la scansione completa resta l'unica a giudicarlo.
+                    wantedIndices[w] = wantedIndices[w] == imageCount ? i + j : imageCount + 1;
+                }
                 if (!input.recordImage(path, address, unslid, size, slide)) { return false; }
                 if (next && !next->recordImage(path, address, unslid, size, slide)) { next = nullptr; }
                 if (requestedSlot != input.imageCount || memcmp(path, pathName, pathSize) != 0) { continue; }
@@ -289,6 +503,18 @@ namespace UserSharedCache
                 imageAddress = address + slide;
             }
             i += count;
+        }
+        if (!memoHit && memoUsable && !input.tableRead) {
+            // Pubblica solo i path trovati da una scansione completa riuscita; gli assenti restano fuori dal memo.
+            UInt32 found = 0;
+            for (UInt32 w = 0; w < wantedCount; ++w) {
+                if (wantedIndices[w] >= imageCount) { continue; }
+                wantedHashes[found]  = wantedHashes[w];
+                wantedSizes[found]   = wantedSizes[w];
+                wantedIndices[found] = wantedIndices[w];
+                ++found;
+            }
+            directoryMemo().publish(memoKey, wantedHashes, wantedSizes, wantedIndices, found);
         }
         if (next) {
             next->cache     = input.cache;
@@ -319,17 +545,37 @@ namespace UserSharedCache
         {
             return false;
         }
+        // Comandi di caricamento letti a finestre di ScanSize nel buffer di scansione (libero dopo la directory),
+        // invece di una copyin per intestazione; senza buffer letture puntuali come prima. Stessi controlli di limiti.
+        UInt32     windowStart = 0, windowLength = 0;
+        const auto fetch       = [&](UInt32 offset, void* out, UInt32 length)
+        {
+            if (offset > commandSize || length > commandSize - offset) { return false; }
+            if (!input.scanBuffer || length > Input::ScanSize) {
+                return input.read(imageAddress + 32 + offset, out, length);
+            }
+            if (offset < windowStart || offset - windowStart > windowLength
+                || length > windowLength - (offset - windowStart))
+            {
+                const auto remaining = commandSize - offset;
+                windowLength         = remaining < Input::ScanSize ? remaining : Input::ScanSize;
+                windowStart          = offset;
+                if (!input.read(imageAddress + 32 + offset, input.scanBuffer, windowLength)) {
+                    windowLength = 0;
+                    return false;
+                }
+            }
+            memcpy(out, input.scanBuffer + (offset - windowStart), length);
+            return true;
+        };
         UInt32 cursor{0};
         for (UInt32 i = 0; i < commands; ++i) {
             UInt8 command[72];
-            if (cursor > commandSize || commandSize - cursor < 8 || !input.read(imageAddress + 32 + cursor, command, 8))
-            {
-                return false;
-            }
+            if (cursor > commandSize || commandSize - cursor < 8 || !fetch(cursor, command, 8)) { return false; }
             const auto kind = word(command), length = word(command + 4);
             if (length < 8 || (length & 7) != 0 || length > commandSize - cursor) { return false; }
             if (kind == 0x19) {
-                if (length < sizeof(command) || !input.read(imageAddress + 32 + cursor, command, sizeof(command))) {
+                if (length < sizeof(command) || !fetch(cursor, command, sizeof(command))) {
                     return false;
                 }
                 const auto sections = word(command + 64);
@@ -349,8 +595,7 @@ namespace UserSharedCache
                     const auto slot = j % SectionsPerBatch;
                     if (slot == 0) {
                         const auto count = sections - j < SectionsPerBatch ? sections - j : SectionsPerBatch;
-                        if (!input.read(imageAddress + 32 + cursor + 72 + j * SectionSize, entries,
-                                        count * SectionSize)) { return false; }
+                        if (!fetch(cursor + 72 + j * SectionSize, entries, count * SectionSize)) { return false; }
                     }
                     const auto* section = entries + slot * SectionSize;
                     const auto address = wide(section + 32), sectionSize = wide(section + 40);

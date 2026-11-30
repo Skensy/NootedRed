@@ -41,6 +41,8 @@ static void setup(){
   word32(base+0x1018+i*32,path-base);
  }
  calls=0;unreadable=0;
+ // 每个用例都改写同一 UUID 的目录内容；真实缓存不可变，因此在此清空跨进程索引备忘。
+ UserSharedCache::directoryMemo()={};
 }
 static bool inspect(bool buffered,unsigned index=0){
  using namespace UserSharedCache;
@@ -99,7 +101,29 @@ static void testDirectoryRetry(bool buffered) {
  // A later, unindexed name still needs a complete scan, including duplicate checks.
  assert(lookup(names[2], 2));
  word32(base+0x1018+2047*32, 0x20200);
+ UserSharedCache::directoryMemo() = {};
  assert(!lookup(names[2], 2));
+}
+// 跨进程索引备忘：同一缓存的第二个进程只核验所需目录项；索引失效或重复路径都回到完整扫描。
+static void testDirectoryMemo(bool buffered){
+ setup();
+ assert(inspect(buffered));const auto full=calls;
+ calls=0;assert(inspect(buffered));const auto memo=calls;
+ printf("memo reads %u -> %u\n",full,memo);fflush(stdout);
+ assert(memo*8<full);
+ // 备忘指向的目录项路径被改写：核验失败后完整扫描给出与无备忘时相同的结论。
+ char wrong='!';put(base+0x20000,&wrong,1);calls=0;assert(!inspect(buffered));assert(calls>memo);
+ // 目录项交换位置：旧索引失效，完整扫描找到新位置并更新备忘。
+ setup();assert(inspect(buffered));
+ const auto& names=UserVideoDecodeData::ResolverImages;
+ put(base+0x20000+2000*256,names[0].path,names[0].size);word64(base+0x1000+2000*32,imageAddresses[0]-0x200000);
+ word32(base+0x1018+2000*32,0x20000+2000*256);
+ char other[256]{};snprintf(other,sizeof(other),"/moved/image");put(base+0x20000,other,sizeof(other));
+ calls=0;assert(inspect(buffered));assert(calls>memo);
+ calls=0;assert(inspect(buffered));assert(calls==memo);
+ // 重复路径不进入备忘：每次都由完整扫描拒绝。
+ setup();word32(base+0x1018+2047*32,0x20000);
+ assert(!inspect(buffered));calls=0;assert(!inspect(buffered));assert(calls>memo*8);
 }
 int main(){
  unsigned reads[2]{};
@@ -110,6 +134,7 @@ int main(){
  for(bool buffered:{false,true}){
   testPrefetch(buffered);
   testDirectoryRetry(buffered);
+  testDirectoryMemo(buffered);
   // 最后一项的重复目标也必须拒绝，不能在找到所需映像后提前结束。
   setup();word32(base+0x1018+2047*32,0x20000);assert(!inspect(buffered));
   setup();word32(base+0x1018+2047*32,0x100000-1);assert(!inspect(buffered));
@@ -129,7 +154,7 @@ int main(){
  }
  // 新调用不能沿用旧路径内容。
  setup();assert(inspect(true));char changed='!';put(base+0x20000,&changed,1);assert(!inspect(true));
- puts("PASS metadata: read reduction, duplicate/missing/bounds/fault rejection, unaligned paths");
+ puts("PASS metadata: read reduction, duplicate/missing/bounds/fault rejection, unaligned paths, cross-process directory memo");
 }
 '''
     path, executable = WORK / 'test.cpp', WORK / 'test'
