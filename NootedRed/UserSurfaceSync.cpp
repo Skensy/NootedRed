@@ -75,14 +75,13 @@ struct Published {
     UInt64 fvrcDisplay, fvrcDisplayCold, fvrcSubmit, fvrcSubmitCold, fvrcReject, fvrcHotTotal;
     UInt64 groupsEnabled, groupsRejected, renderState, scratchState, submitState;
 } published{};
-bool              srdShared{false}, legacyBlend{false}, computeScratch{false}, submitGuard{false};
+bool              srdShared{false}, legacyBlend{false}, computeScratch{false}, submitGuard{false}, submitGuardFull{false};
 bool              renderRequested{false};
 const UserSurfaceSyncData::DevicePatchSet* devicePatches{&UserSurfaceSyncData::DevicePatches[0]};
 
 constexpr auto PatchCount = arrsize(UserSurfaceSyncData::ComputeScratchPatches);
 static_assert(PatchCount <= 16);
 static_assert(UserSurfaceSyncData::MaxPatchSize <= 512);
-static_assert(UserSequoiaSurfaceData::MaxPatchSize <= UserSurfaceSyncResolver::Plan::BufferSize);
 constexpr UInt32 MaxPageCount = 8;
 static_assert(PatchCount * 2 <= MaxPageCount);
 
@@ -122,7 +121,6 @@ void error(const kern_return_t value)
         }
     }
 }
-
 
 // Fase 2 diagnostica: conteggio sempre attivo (pubblicato ai primi 16 e poi ogni 256);
 // con -NRedRejectTrace registra pid, nome, base e UUID della cache dei primi 32 rifiuti.
@@ -199,6 +197,15 @@ struct SubmitGuardWorkspace
 // 在进程内分配一页可执行守卫，并把 AMD 命令队列的提交方法入口改为绝对跳转。
 // 守卫把“已用尾..容量尾”的空闲区整段填成 PM4 filler（池复用后尾部常混有旧命令），
 // 随后执行原入口前 15 字节并跳回。
+// The same bytes must be written to new processes and expected in already patched ones.
+void buildSubmitGuard(UInt8 (&output)[sizeof(UserSubmitGuardData::Payload)], const UInt64 continuation)
+{
+    using namespace UserSubmitGuardData;
+    memcpy(output, Payload, sizeof(output));
+    if (submitGuardFull) { memcpy(output + PayloadWindowOffset, &FullWindow, sizeof(FullWindow)); }
+    memcpy(output + PayloadJumpOffset, &continuation, sizeof(continuation));
+}
+
 kern_return_t installSubmitGuard(vm_map_t map, const UInt64 base, bool& fresh, SubmitGuardWorkspace& workspace,
                                  VPF::DisplayRuntime<>& runtime, UInt64 offset)
 {
@@ -223,9 +230,7 @@ kern_return_t installSubmitGuard(vm_map_t map, const UInt64 base, bool& fresh, S
         }
         auto& existing = workspace.observed;
         UInt8 expected[sizeof(Payload)];
-        memcpy(expected, Payload, sizeof(expected));
-        const UInt64 continuation = method + MethodPatchSize;
-        memcpy(expected + PayloadJumpOffset, &continuation, sizeof(continuation));
+        buildSubmitGuard(expected, method + MethodPatchSize);
         vm_prot_t protection{VM_PROT_NONE};
         if (readUser(target, existing, sizeof(existing)) != 0 || memcmp(existing, expected, sizeof(existing)) != 0
             || !leafProtection(map, target, protection) || protection != (VM_PROT_READ | VM_PROT_EXECUTE))
@@ -291,9 +296,7 @@ kern_return_t installSubmitGuard(vm_map_t map, const UInt64 base, bool& fresh, S
                 return false;
             }
             if (!resource.allocate(owner.page)) { return false; }
-            memcpy(payload, Payload, sizeof(payload));
-            const UInt64 continuation = method + MethodPatchSize;
-            memcpy(payload + PayloadJumpOffset, &continuation, sizeof(continuation));
+            buildSubmitGuard(payload, method + MethodPatchSize);
             if (writeUser(payload, owner.page, sizeof(payload)) != 0) { return false; }
             // 入口链接前读回守卫载荷，避免把只写成功但内容错误的页设为可执行入口。
             if (readUser(owner.page, workspace.observed, sizeof(workspace.observed)) != 0
@@ -751,7 +754,9 @@ void UserSurfaceSync::init(KernelPatcher& patcher)
     computeScratch = srdShared = submitGuard;
     NRed::singleton().setProp32("NRedDisplayFixVersion", 3);
     NRed::singleton().setProp32("NRedSubmitGuardVersion", 1);
-    NRed::singleton().setProp32("NRedSubmitGuardRevision", 8);
+    NRed::singleton().setProp32("NRedSubmitGuardRevision", 9);
+    submitGuardFull = checkKernelArgument("-NRedGuardFull");
+    if (submitGuardFull) { NRed::singleton().setProp32("NRedSubmitGuardFull", 1); }
     NRed::singleton().setProp32("NRedImmediateSyncVersion", 1);
     NRed::singleton().setProp32("NRedImmediateSyncRevision", 4);
     NRed::singleton().setProp32("NRedSrdSharedVersion", 1);

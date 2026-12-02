@@ -16,7 +16,7 @@
 		<key>IOClass</key>
 		<string>AppleGFXHDAController</string>
 		<key>IOPCIMatch</key>
-		<string>0x15DE1002 0x16371002</string>
+		<string>0x16371002</string>
 		<key>IOPCITunnelCompatible</key>
 		<true/>
 		<key>IOPCIUseDeviceMapper</key>

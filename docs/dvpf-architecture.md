@@ -43,12 +43,7 @@ Metal 补丁由 `MetalTransactionExecutor` 从核验后的站点构造 `Verified
 `GLManifestData.hpp` 由夹具生成，保存参考页和块的摘要与位置证据；它用于交叉核验，
 不把参考偏移当作固定写入位置。未知字节、歧义候选、无效相对目标或跨页块仍被拒绝。
 
-## 内核证据与离线分析
-
-`KernelDisplayEvidence` 记录 GFX9、Framebuffer、scanout 和 Flip 的只读状态；热路径
-使用有界原子计数，属性在初始化、状态变化或长等待时发布。这些记录不改变原有显示和
-Flip 行为，也不能单独证明 GPU 执行成功。属性说明见
-[内核显示证据](kernel-display-evidence.md)。
+## 离线分析
 
 `tools/dvpf/` 提供清单、基线、计划比较和事务探针；`tools/vpf/` 提供 OpenGL 证据与
 离线语义审计。离线报告不生成可安装 Manifest，也不放宽运行时准入。

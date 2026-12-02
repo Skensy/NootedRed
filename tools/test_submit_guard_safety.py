@@ -12,6 +12,9 @@ import unittest
 SOURCE = Path(sys.argv.pop(1)) if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else Path(
     __file__).with_name('submit_guard.s')
 
+WINDOW = 0x1000
+WINDOW_CODE = b'\xb9' + struct.pack('<I', WINDOW)
+
 
 def assemble(source):
     with tempfile.TemporaryDirectory(prefix='nred-guard-test-') as work:
@@ -153,6 +156,23 @@ class SafetyTests(unittest.TestCase):
                         words[used + dirty] = 0
                     with self.subTest(used=used, length=length, dirty=dirty):
                         self.assertEqual(self.guard.run(words, streams=streams), expected)
+
+    def test_fill_stops_at_window(self):
+        filler = 0x80000000
+        for used in (1, 4, 7):
+            for tail in (WINDOW // 4 - 1, WINDOW // 4, WINDOW // 4 + 1, WINDOW // 2):
+                for words in ([7] * (used + tail), [7] * used + [filler] * (tail - 1) + [9]):
+                    inside = min(tail, WINDOW // 4)
+                    with self.subTest(used=used, tail=tail):
+                        self.assertEqual(self.guard.run(words, used=used),
+                                         words[:used] + [filler] * inside + words[used + inside:])
+
+    def test_full_window_fills_whole_tail(self):
+        payload = assemble(SOURCE)
+        self.assertEqual(payload.count(WINDOW_CODE), 1)
+        full = Guard(payload.replace(WINDOW_CODE, b'\xb9' + struct.pack('<I', 0x100000)))
+        words = [7] * 16384
+        self.assertEqual(full.run(words, used=5), [7] * 5 + [0x80000000] * 16379)
 
     def test_partial_word_at_sibling_boundary_is_untouched(self):
         filler = 0x80000000

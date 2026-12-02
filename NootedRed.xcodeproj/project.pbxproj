@@ -7,18 +7,15 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		ECB100010000000000000001 /* ECBacklight.cpp in Sources */ = {isa = PBXBuildFile; fileRef = ECB100020000000000000001 /* ECBacklight.cpp */; };
 		EF0400010000000000000005 /* UserVideoDecode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF0400020000000000000005 /* UserVideoDecode.cpp */; };
 		EF0400010000000000000002 /* VCN.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF0400020000000000000002 /* VCN.cpp */; };
 		EF0400010000000000000001 /* UserSurfaceSync.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF0400020000000000000001 /* UserSurfaceSync.cpp */; };
 		EF0400010000000000000020 /* UserPatchCoordinator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF0400020000000000000020 /* UserPatchCoordinator.cpp */; };
 		EF0400010000000000000022 /* UserProcessFilter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF0400020000000000000022 /* UserProcessFilter.cpp */; };
-		EF0400010000000000000021 /* KernelDisplayEvidence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF0400020000000000000021 /* KernelDisplayEvidence.cpp */; };
 		EF0400010000000000000010 /* UserOpenGL.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF0400020000000000000010 /* UserOpenGL.cpp */; };
 		1C748C2D1C21952C0024EED2 /* Plugin.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C748C2C1C21952C0024EED2 /* Plugin.cpp */; };
 		4003B5C330265153006F74E8 /* SurfaceInfo.hpp in Sources */ = {isa = PBXBuildFile; fileRef = 4003B5C230265145006F74E8 /* SurfaceInfo.hpp */; };
 		400909902E9932F2006EC1EA /* HWMemory.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 4009098F2E9932F2006EC1EA /* HWMemory.hpp */; };
-		400909922E9938DB006EC1EA /* HWMemory.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 400909912E9938DB006EC1EA /* HWMemory.cpp */; };
 		4012096C2CE2FD96006E2812 /* DPCD.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 4012096B2CE2FD96006E2812 /* DPCD.hpp */; };
 		4014D9722C74AA7000FDE986 /* ObjectField.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 4014D9712C74AA5F00FDE986 /* ObjectField.hpp */; };
 		401B49FF2CF43510002B75A6 /* DebugEnabler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 401B49FE2CF434FC002B75A6 /* DebugEnabler.cpp */; };
@@ -28,7 +25,6 @@
 		4035DA622CE3BBBB002707B3 /* DCN2.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 408B3DE32CDFA6F300CAE5D2 /* DCN2.hpp */; };
 		4039AD362E6CAB2300A693C7 /* TypeName.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 4039AD352E6CAB2300A693C7 /* TypeName.hpp */; };
 		40424DB32E6DCD2F004F3BB6 /* HWAlignManager.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40424DB22E6DCD2F004F3BB6 /* HWAlignManager.hpp */; };
-		405430992E6DF75B000AEB46 /* AMDGFX9DCN1Display.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 405430982E6DF75B000AEB46 /* AMDGFX9DCN1Display.cpp */; };
 		4054309B2E6DF772000AEB46 /* AMDGFX9DCN2Display.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4054309A2E6DF772000AEB46 /* AMDGFX9DCN2Display.cpp */; };
 		405460892CDBDF6A007865E5 /* AGDP.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 405460882CDBDF58007865E5 /* AGDP.hpp */; };
 		4054608C2CDBDF8C007865E5 /* AGDP.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4054608B2CDBDF89007865E5 /* AGDP.cpp */; };
@@ -56,7 +52,6 @@
 		408B3DDC2CDFA44100CAE5D2 /* RavenIPOffset.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 408B3DDB2CDFA43C00CAE5D2 /* RavenIPOffset.hpp */; };
 		408B3DDE2CDFA46B00CAE5D2 /* NBIO.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 408B3DDD2CDFA46800CAE5D2 /* NBIO.hpp */; };
 		408B3DE02CDFA60E00CAE5D2 /* SMU.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 408B3DDF2CDFA60900CAE5D2 /* SMU.hpp */; };
-		408B3DE22CDFA66F00CAE5D2 /* DCN1.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 408B3DE12CDFA66C00CAE5D2 /* DCN1.hpp */; };
 		408B3DE52CDFA77800CAE5D2 /* SMUIO.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 408B3DE42CDFA77100CAE5D2 /* SMUIO.hpp */; };
 		408B3DE72CDFA7AC00CAE5D2 /* RavenPPSMC.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 408B3DE62CDFA7A200CAE5D2 /* RavenPPSMC.hpp */; };
 		408B3DE92CDFA81200CAE5D2 /* RenoirPPSMC.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 408B3DE82CDFA80B00CAE5D2 /* RenoirPPSMC.hpp */; };
@@ -84,12 +79,10 @@
 		4098F4ED302B9B6F00B475DE /* AmdAtomVramInfoIGP.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4098F4EB302B9B6F00B475DE /* AmdAtomVramInfoIGP.cpp */; };
 		409B6F982E8ABB320046F619 /* OSSSYS_4.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 409B6F972E8ABB320046F619 /* OSSSYS_4.hpp */; };
 		40A01705302BBE14007EDA79 /* BiosParser.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40A01704302BBE14007EDA79 /* BiosParser.hpp */; };
-		40A02CF82EAE40BD00ECB6DA /* KernelVersion.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 40A02CF72EAE40BD00ECB6DA /* KernelVersion.cpp */; };
 		40AF79773030BCC00005EFAB /* AmdAtomPspDirectoryDummy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 40AF79763030BCC00005EFAB /* AmdAtomPspDirectoryDummy.cpp */; };
 		40AF79783030BCC00005EFAB /* AmdAtomPspDirectoryDummy.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40AF79753030BCC00005EFAB /* AmdAtomPspDirectoryDummy.hpp */; };
 		40B037E12E951D2B0060EAD4 /* Attributes.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40B037E02E951D2B0060EAD4 /* Attributes.hpp */; };
 		40B9AEC52E991009000F05ED /* HWInterface.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40B9AEC42E991009000F05ED /* HWInterface.hpp */; };
-		40B9AEC92E9911A6000F05ED /* HWInterface.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 40B9AEC82E9911A6000F05ED /* HWInterface.cpp */; };
 		40B9AECC2E991298000F05ED /* HWRegisters.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40B9AECA2E991298000F05ED /* HWRegisters.hpp */; };
 		40B9AECF2E991B1C000F05ED /* HWDisplay.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 40B9AECE2E991B1C000F05ED /* HWDisplay.cpp */; };
 		40D49AD52FAF35AE0088F608 /* AmdAsicInfo.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40D49AD42FAF35A70088F608 /* AmdAsicInfo.hpp */; };
@@ -100,7 +93,6 @@
 		40F39FDE2CDD60A4007AE975 /* Backlight.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 40F39FDD2CDD60A3007AE975 /* Backlight.cpp */; };
 		40F43C6A302BC94700A7DDE9 /* BiosParser.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 40F43C69302BC94700A7DDE9 /* BiosParser.cpp */; };
 		40F46B1B2E6DF50A00B0E9CE /* AMDGFX9DCN2Display.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40F46B1A2E6DF50A00B0E9CE /* AMDGFX9DCN2Display.hpp */; };
-		40F46B1D2E6DF54E00B0E9CE /* AMDGFX9DCN1Display.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40F46B1C2E6DF54E00B0E9CE /* AMDGFX9DCN1Display.hpp */; };
 		40FC5FD529BF995000367F9D /* X6000FB.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 40FC5FD329BF995000367F9D /* X6000FB.cpp */; };
 		40FC5FD629BF995000367F9D /* X6000FB.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40FC5FD429BF995000367F9D /* X6000FB.hpp */; };
 		40FC5FD929BF995E00367F9D /* X5000.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 40FC5FD729BF995E00367F9D /* X5000.cpp */; };
@@ -118,8 +110,6 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		ECB100020000000000000001 /* ECBacklight.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ECBacklight.cpp; sourceTree = "<group>"; };
-		ECB100020000000000000002 /* ECBacklight.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ECBacklight.hpp; sourceTree = "<group>"; };
 		EF0400020000000000000007 /* UserVideoDecodeData.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = UserVideoDecodeData.hpp; sourceTree = "<group>"; };
 		EF0400020000000000000006 /* UserVideoDecode.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = UserVideoDecode.hpp; sourceTree = "<group>"; };
 		EF0400020000000000000005 /* UserVideoDecode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = UserVideoDecode.cpp; sourceTree = "<group>"; };
@@ -131,8 +121,6 @@
 		EF0400030000000000000020 /* UserPatchCoordinator.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = UserPatchCoordinator.hpp; sourceTree = "<group>"; };
 		EF0400020000000000000022 /* UserProcessFilter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = UserProcessFilter.cpp; sourceTree = "<group>"; };
 		EF0400030000000000000022 /* UserProcessFilter.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = UserProcessFilter.hpp; sourceTree = "<group>"; };
-		EF0400020000000000000021 /* KernelDisplayEvidence.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = KernelDisplayEvidence.cpp; sourceTree = "<group>"; };
-		EF0400030000000000000021 /* KernelDisplayEvidence.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = KernelDisplayEvidence.hpp; sourceTree = "<group>"; };
 		EF0400020000000000000010 /* UserOpenGL.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = UserOpenGL.cpp; sourceTree = "<group>"; };
 		EF0400030000000000000001 /* UserSurfaceSync.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = UserSurfaceSync.hpp; sourceTree = "<group>"; };
 		EF0400040000000000000001 /* UserSurfaceSyncData.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = UserSurfaceSyncData.hpp; sourceTree = "<group>"; };
@@ -141,53 +129,24 @@
 		1C748C2E1C21952C0024EED2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4003B5C230265145006F74E8 /* SurfaceInfo.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = SurfaceInfo.hpp; sourceTree = "<group>"; };
 		4009098F2E9932F2006EC1EA /* HWMemory.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = HWMemory.hpp; sourceTree = "<group>"; };
-		400909912E9938DB006EC1EA /* HWMemory.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = HWMemory.cpp; sourceTree = "<group>"; };
 		4012096B2CE2FD96006E2812 /* DPCD.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = DPCD.hpp; sourceTree = "<group>"; };
 		4014D9712C74AA5F00FDE986 /* ObjectField.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ObjectField.hpp; sourceTree = "<group>"; };
 		401B49FE2CF434FC002B75A6 /* DebugEnabler.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = DebugEnabler.cpp; sourceTree = "<group>"; };
 		401B4A012CF43589002B75A6 /* DebugEnabler.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = DebugEnabler.hpp; sourceTree = "<group>"; };
 		4030EAF62E37E1D90070E610 /* atidmcub_rn.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = atidmcub_rn.dat; sourceTree = "<group>"; };
 		4030EAF72E37E1D90070E610 /* ativvaxy_nv.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = ativvaxy_nv.dat; sourceTree = "<group>"; };
-		4030EAF82E37E1D90070E610 /* ativvaxy_rv.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = ativvaxy_rv.dat; sourceTree = "<group>"; };
 		4030EAF92E37E1D90070E610 /* com.apple.driver.AppleGFXHDA.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = com.apple.driver.AppleGFXHDA.xml; sourceTree = "<group>"; };
 		4030EAFA2E37E1D90070E610 /* com.apple.kext.AMDRadeonX5000.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = com.apple.kext.AMDRadeonX5000.xml; sourceTree = "<group>"; };
 		4030EAFB2E37E1D90070E610 /* com.apple.kext.AMDRadeonX5000HWServices.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = com.apple.kext.AMDRadeonX5000HWServices.xml; sourceTree = "<group>"; };
 		4030EAFD2E37E1D90070E610 /* com.apple.kext.AMDRadeonX6000Framebuffer.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = com.apple.kext.AMDRadeonX6000Framebuffer.xml; sourceTree = "<group>"; };
-		4030EAFE2E37E1D90070E610 /* dmcu_eram_dcn10_abm_2_1.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_eram_dcn10_abm_2_1.bin; sourceTree = "<group>"; };
-		4030EAFF2E37E1D90070E610 /* dmcu_eram_dcn10_abm_2_2.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_eram_dcn10_abm_2_2.bin; sourceTree = "<group>"; };
-		4030EB002E37E1D90070E610 /* dmcu_eram_dcn10_abm_2_3.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_eram_dcn10_abm_2_3.bin; sourceTree = "<group>"; };
 		4030EB012E37E1D90070E610 /* dmcu_eram_dcn21_abm_2_1.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_eram_dcn21_abm_2_1.bin; sourceTree = "<group>"; };
 		4030EB022E37E1D90070E610 /* dmcu_eram_dcn21_abm_2_2.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_eram_dcn21_abm_2_2.bin; sourceTree = "<group>"; };
 		4030EB032E37E1D90070E610 /* dmcu_eram_dcn21_abm_2_3.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_eram_dcn21_abm_2_3.bin; sourceTree = "<group>"; };
 		4030EB042E37E1D90070E610 /* dmcu_eram_dcn21_abm_2_4.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_eram_dcn21_abm_2_4.bin; sourceTree = "<group>"; };
-		4030EB052E37E1D90070E610 /* dmcu_intvectors_dcn10_abm_2_1.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_intvectors_dcn10_abm_2_1.bin; sourceTree = "<group>"; };
-		4030EB062E37E1D90070E610 /* dmcu_intvectors_dcn10_abm_2_2.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_intvectors_dcn10_abm_2_2.bin; sourceTree = "<group>"; };
-		4030EB072E37E1D90070E610 /* dmcu_intvectors_dcn10_abm_2_3.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_intvectors_dcn10_abm_2_3.bin; sourceTree = "<group>"; };
 		4030EB082E37E1D90070E610 /* dmcu_intvectors_dcn21_abm_2_1.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_intvectors_dcn21_abm_2_1.bin; sourceTree = "<group>"; };
 		4030EB092E37E1D90070E610 /* dmcu_intvectors_dcn21_abm_2_2.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_intvectors_dcn21_abm_2_2.bin; sourceTree = "<group>"; };
 		4030EB0A2E37E1D90070E610 /* dmcu_intvectors_dcn21_abm_2_3.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_intvectors_dcn21_abm_2_3.bin; sourceTree = "<group>"; };
 		4030EB0B2E37E1D90070E610 /* dmcu_intvectors_dcn21_abm_2_4.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = dmcu_intvectors_dcn21_abm_2_4.bin; sourceTree = "<group>"; };
-		4030EB0C2E37E1D90070E610 /* gc_9_1_ce_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_ce_ucode.bin; sourceTree = "<group>"; };
-		4030EB0D2E37E1D90070E610 /* gc_9_1_me_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_me_ucode.bin; sourceTree = "<group>"; };
-		4030EB0E2E37E1D90070E610 /* gc_9_1_mec_jt_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_mec_jt_ucode.bin; sourceTree = "<group>"; };
-		4030EB0F2E37E1D90070E610 /* gc_9_1_mec_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_mec_ucode.bin; sourceTree = "<group>"; };
-		4030EB102E37E1D90070E610 /* gc_9_1_pfp_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_pfp_ucode.bin; sourceTree = "<group>"; };
-		4030EB112E37E1D90070E610 /* gc_9_1_rlc_srlist_cntl.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_rlc_srlist_cntl.bin; sourceTree = "<group>"; };
-		4030EB122E37E1D90070E610 /* gc_9_1_rlc_srlist_gpm_mem.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_rlc_srlist_gpm_mem.bin; sourceTree = "<group>"; };
-		4030EB132E37E1D90070E610 /* gc_9_1_rlc_srlist_srm_mem.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_rlc_srlist_srm_mem.bin; sourceTree = "<group>"; };
-		4030EB142E37E1D90070E610 /* gc_9_1_rlc_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_rlc_ucode.bin; sourceTree = "<group>"; };
-		4030EB152E37E1D90070E610 /* gc_9_1_rlc_ucode_a0.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_rlc_ucode_a0.bin; sourceTree = "<group>"; };
-		4030EB162E37E1D90070E610 /* gc_9_1_rlcv_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_1_rlcv_ucode.bin; sourceTree = "<group>"; };
-		4030EB172E37E1D90070E610 /* gc_9_2_ce_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_2_ce_ucode.bin; sourceTree = "<group>"; };
-		4030EB182E37E1D90070E610 /* gc_9_2_me_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_2_me_ucode.bin; sourceTree = "<group>"; };
-		4030EB192E37E1D90070E610 /* gc_9_2_mec_jt_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_2_mec_jt_ucode.bin; sourceTree = "<group>"; };
-		4030EB1A2E37E1D90070E610 /* gc_9_2_mec_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_2_mec_ucode.bin; sourceTree = "<group>"; };
-		4030EB1B2E37E1D90070E610 /* gc_9_2_pfp_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_2_pfp_ucode.bin; sourceTree = "<group>"; };
-		4030EB1C2E37E1D90070E610 /* gc_9_2_rlc_srlist_cntl.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_2_rlc_srlist_cntl.bin; sourceTree = "<group>"; };
-		4030EB1D2E37E1D90070E610 /* gc_9_2_rlc_srlist_gpm_mem.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_2_rlc_srlist_gpm_mem.bin; sourceTree = "<group>"; };
-		4030EB1E2E37E1D90070E610 /* gc_9_2_rlc_srlist_srm_mem.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_2_rlc_srlist_srm_mem.bin; sourceTree = "<group>"; };
-		4030EB1F2E37E1D90070E610 /* gc_9_2_rlc_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_2_rlc_ucode.bin; sourceTree = "<group>"; };
-		4030EB212E37E1D90070E610 /* gc_9_2_rlcv_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_2_rlcv_ucode.bin; sourceTree = "<group>"; };
 		4030EB222E37E1D90070E610 /* gc_9_3_ce_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_3_ce_ucode.bin; sourceTree = "<group>"; };
 		4030EB232E37E1D90070E610 /* gc_9_3_me_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_3_me_ucode.bin; sourceTree = "<group>"; };
 		4030EB242E37E1D90070E610 /* gc_9_3_mec_jt_ucode.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gc_9_3_mec_jt_ucode.bin; sourceTree = "<group>"; };
@@ -208,7 +167,6 @@
 		4030EB3B2E3819080070E610 /* AMDGFX9DCNDisplay.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = AMDGFX9DCNDisplay.hpp; sourceTree = "<group>"; };
 		4039AD352E6CAB2300A693C7 /* TypeName.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = TypeName.hpp; sourceTree = "<group>"; };
 		40424DB22E6DCD2F004F3BB6 /* HWAlignManager.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = HWAlignManager.hpp; sourceTree = "<group>"; };
-		405430982E6DF75B000AEB46 /* AMDGFX9DCN1Display.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = AMDGFX9DCN1Display.cpp; sourceTree = "<group>"; };
 		4054309A2E6DF772000AEB46 /* AMDGFX9DCN2Display.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = AMDGFX9DCN2Display.cpp; sourceTree = "<group>"; };
 		405460882CDBDF58007865E5 /* AGDP.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = AGDP.hpp; sourceTree = "<group>"; };
 		4054608B2CDBDF89007865E5 /* AGDP.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = AGDP.cpp; sourceTree = "<group>"; };
@@ -235,7 +193,6 @@
 		408B3DDB2CDFA43C00CAE5D2 /* RavenIPOffset.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = RavenIPOffset.hpp; sourceTree = "<group>"; };
 		408B3DDD2CDFA46800CAE5D2 /* NBIO.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = NBIO.hpp; sourceTree = "<group>"; };
 		408B3DDF2CDFA60900CAE5D2 /* SMU.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = SMU.hpp; sourceTree = "<group>"; };
-		408B3DE12CDFA66C00CAE5D2 /* DCN1.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = DCN1.hpp; sourceTree = "<group>"; };
 		408B3DE32CDFA6F300CAE5D2 /* DCN2.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = DCN2.hpp; sourceTree = "<group>"; };
 		408B3DE42CDFA77100CAE5D2 /* SMUIO.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = SMUIO.hpp; sourceTree = "<group>"; };
 		408B3DE62CDFA7A200CAE5D2 /* RavenPPSMC.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = RavenPPSMC.hpp; sourceTree = "<group>"; };
@@ -264,12 +221,10 @@
 		4098F4EB302B9B6F00B475DE /* AmdAtomVramInfoIGP.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = AmdAtomVramInfoIGP.cpp; sourceTree = "<group>"; };
 		409B6F972E8ABB320046F619 /* OSSSYS_4.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = OSSSYS_4.hpp; sourceTree = "<group>"; };
 		40A01704302BBE14007EDA79 /* BiosParser.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = BiosParser.hpp; sourceTree = "<group>"; };
-		40A02CF72EAE40BD00ECB6DA /* KernelVersion.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = KernelVersion.cpp; sourceTree = "<group>"; };
 		40AF79753030BCC00005EFAB /* AmdAtomPspDirectoryDummy.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = AmdAtomPspDirectoryDummy.hpp; sourceTree = "<group>"; };
 		40AF79763030BCC00005EFAB /* AmdAtomPspDirectoryDummy.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = AmdAtomPspDirectoryDummy.cpp; sourceTree = "<group>"; };
 		40B037E02E951D2B0060EAD4 /* Attributes.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = Attributes.hpp; sourceTree = "<group>"; };
 		40B9AEC42E991009000F05ED /* HWInterface.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = HWInterface.hpp; sourceTree = "<group>"; };
-		40B9AEC82E9911A6000F05ED /* HWInterface.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = HWInterface.cpp; sourceTree = "<group>"; };
 		40B9AECA2E991298000F05ED /* HWRegisters.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = HWRegisters.hpp; sourceTree = "<group>"; };
 		40B9AECE2E991B1C000F05ED /* HWDisplay.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = HWDisplay.cpp; sourceTree = "<group>"; };
 		40D49AD42FAF35A70088F608 /* AmdAsicInfo.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = AmdAsicInfo.hpp; sourceTree = "<group>"; };
@@ -280,7 +235,6 @@
 		40F39FDD2CDD60A3007AE975 /* Backlight.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Backlight.cpp; sourceTree = "<group>"; };
 		40F43C69302BC94700A7DDE9 /* BiosParser.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = BiosParser.cpp; sourceTree = "<group>"; };
 		40F46B1A2E6DF50A00B0E9CE /* AMDGFX9DCN2Display.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = AMDGFX9DCN2Display.hpp; sourceTree = "<group>"; };
-		40F46B1C2E6DF54E00B0E9CE /* AMDGFX9DCN1Display.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = AMDGFX9DCN1Display.hpp; sourceTree = "<group>"; };
 		40FC5FCE29BF942900367F9D /* ATOMBIOS.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ATOMBIOS.hpp; sourceTree = "<group>"; };
 		40FC5FD329BF995000367F9D /* X6000FB.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = X6000FB.cpp; sourceTree = "<group>"; };
 		40FC5FD429BF995000367F9D /* X6000FB.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = X6000FB.hpp; sourceTree = "<group>"; };
@@ -343,8 +297,6 @@
 				EF0400030000000000000020 /* UserPatchCoordinator.hpp */,
 				EF0400020000000000000022 /* UserProcessFilter.cpp */,
 				EF0400030000000000000022 /* UserProcessFilter.hpp */,
-				EF0400020000000000000021 /* KernelDisplayEvidence.cpp */,
-				EF0400030000000000000021 /* KernelDisplayEvidence.hpp */,
 				EF0400020000000000000010 /* UserOpenGL.cpp */,
 				EF0400020000000000000007 /* UserVideoDecodeData.hpp */,
 				EF0400020000000000000006 /* UserVideoDecode.hpp */,
@@ -356,8 +308,6 @@
 				EF0400040000000000000001 /* UserSurfaceSyncData.hpp */,
 				405460882CDBDF58007865E5 /* AGDP.hpp */,
 				4054608B2CDBDF89007865E5 /* AGDP.cpp */,
-				40F46B1C2E6DF54E00B0E9CE /* AMDGFX9DCN1Display.hpp */,
-				405430982E6DF75B000AEB46 /* AMDGFX9DCN1Display.cpp */,
 				40F46B1A2E6DF50A00B0E9CE /* AMDGFX9DCN2Display.hpp */,
 				4054309A2E6DF772000AEB46 /* AMDGFX9DCN2Display.cpp */,
 				4030EB3B2E3819080070E610 /* AMDGFX9DCNDisplay.hpp */,
@@ -367,8 +317,6 @@
 				409127632CE2F2D2004DBDB5 /* ASICCaps.hpp */,
 				40F39FDB2CDD6087007AE975 /* Backlight.hpp */,
 				40F39FDD2CDD60A3007AE975 /* Backlight.cpp */,
-				ECB100020000000000000001 /* ECBacklight.cpp */,
-				ECB100020000000000000002 /* ECBacklight.hpp */,
 				401B4A012CF43589002B75A6 /* DebugEnabler.hpp */,
 				401B49FE2CF434FC002B75A6 /* DebugEnabler.cpp */,
 				409127672CE2F360004DBDB5 /* DevCaps.hpp */,
@@ -400,42 +348,14 @@
 			children = (
 				4030EAF62E37E1D90070E610 /* atidmcub_rn.dat */,
 				4030EAF72E37E1D90070E610 /* ativvaxy_nv.dat */,
-				4030EAF82E37E1D90070E610 /* ativvaxy_rv.dat */,
-				4030EAFE2E37E1D90070E610 /* dmcu_eram_dcn10_abm_2_1.bin */,
-				4030EAFF2E37E1D90070E610 /* dmcu_eram_dcn10_abm_2_2.bin */,
-				4030EB002E37E1D90070E610 /* dmcu_eram_dcn10_abm_2_3.bin */,
 				4030EB012E37E1D90070E610 /* dmcu_eram_dcn21_abm_2_1.bin */,
 				4030EB022E37E1D90070E610 /* dmcu_eram_dcn21_abm_2_2.bin */,
 				4030EB032E37E1D90070E610 /* dmcu_eram_dcn21_abm_2_3.bin */,
 				4030EB042E37E1D90070E610 /* dmcu_eram_dcn21_abm_2_4.bin */,
-				4030EB052E37E1D90070E610 /* dmcu_intvectors_dcn10_abm_2_1.bin */,
-				4030EB062E37E1D90070E610 /* dmcu_intvectors_dcn10_abm_2_2.bin */,
-				4030EB072E37E1D90070E610 /* dmcu_intvectors_dcn10_abm_2_3.bin */,
 				4030EB082E37E1D90070E610 /* dmcu_intvectors_dcn21_abm_2_1.bin */,
 				4030EB092E37E1D90070E610 /* dmcu_intvectors_dcn21_abm_2_2.bin */,
 				4030EB0A2E37E1D90070E610 /* dmcu_intvectors_dcn21_abm_2_3.bin */,
 				4030EB0B2E37E1D90070E610 /* dmcu_intvectors_dcn21_abm_2_4.bin */,
-				4030EB0C2E37E1D90070E610 /* gc_9_1_ce_ucode.bin */,
-				4030EB0D2E37E1D90070E610 /* gc_9_1_me_ucode.bin */,
-				4030EB0E2E37E1D90070E610 /* gc_9_1_mec_jt_ucode.bin */,
-				4030EB0F2E37E1D90070E610 /* gc_9_1_mec_ucode.bin */,
-				4030EB102E37E1D90070E610 /* gc_9_1_pfp_ucode.bin */,
-				4030EB112E37E1D90070E610 /* gc_9_1_rlc_srlist_cntl.bin */,
-				4030EB122E37E1D90070E610 /* gc_9_1_rlc_srlist_gpm_mem.bin */,
-				4030EB132E37E1D90070E610 /* gc_9_1_rlc_srlist_srm_mem.bin */,
-				4030EB142E37E1D90070E610 /* gc_9_1_rlc_ucode.bin */,
-				4030EB152E37E1D90070E610 /* gc_9_1_rlc_ucode_a0.bin */,
-				4030EB162E37E1D90070E610 /* gc_9_1_rlcv_ucode.bin */,
-				4030EB172E37E1D90070E610 /* gc_9_2_ce_ucode.bin */,
-				4030EB182E37E1D90070E610 /* gc_9_2_me_ucode.bin */,
-				4030EB192E37E1D90070E610 /* gc_9_2_mec_jt_ucode.bin */,
-				4030EB1A2E37E1D90070E610 /* gc_9_2_mec_ucode.bin */,
-				4030EB1B2E37E1D90070E610 /* gc_9_2_pfp_ucode.bin */,
-				4030EB1C2E37E1D90070E610 /* gc_9_2_rlc_srlist_cntl.bin */,
-				4030EB1D2E37E1D90070E610 /* gc_9_2_rlc_srlist_gpm_mem.bin */,
-				4030EB1E2E37E1D90070E610 /* gc_9_2_rlc_srlist_srm_mem.bin */,
-				4030EB1F2E37E1D90070E610 /* gc_9_2_rlc_ucode.bin */,
-				4030EB212E37E1D90070E610 /* gc_9_2_rlcv_ucode.bin */,
 				4030EB222E37E1D90070E610 /* gc_9_3_ce_ucode.bin */,
 				4030EB232E37E1D90070E610 /* gc_9_3_me_ucode.bin */,
 				4030EB242E37E1D90070E610 /* gc_9_3_mec_jt_ucode.bin */,
@@ -481,7 +401,6 @@
 				40FD2ACC2E6B6107007C2290 /* EnableIf.hpp */,
 				4068C6782E78A72300E57DE7 /* IsFunction.hpp */,
 				40F327B52E9824DE0030C1BD /* KernelVersion.hpp */,
-				40A02CF72EAE40BD00ECB6DA /* KernelVersion.cpp */,
 				4098C7A92EAE42DA00D9D1E0 /* New.hpp */,
 				4014D9712C74AA5F00FDE986 /* ObjectField.hpp */,
 				4068898A2A229BF600028D22 /* PatcherPlus.hpp */,
@@ -519,7 +438,6 @@
 		408B3DD62CDFA41A00CAE5D2 /* Regs */ = {
 			isa = PBXGroup;
 			children = (
-				408B3DE12CDFA66C00CAE5D2 /* DCN1.hpp */,
 				408B3DE32CDFA6F300CAE5D2 /* DCN2.hpp */,
 				408B3DD72CDFA42300CAE5D2 /* GC.hpp */,
 				408B3DDD2CDFA46800CAE5D2 /* NBIO.hpp */,
@@ -584,9 +502,7 @@
 				40B9AECE2E991B1C000F05ED /* HWDisplay.cpp */,
 				409127782CE2F866004DBDB5 /* HWEngine.hpp */,
 				40B9AEC42E991009000F05ED /* HWInterface.hpp */,
-				40B9AEC82E9911A6000F05ED /* HWInterface.cpp */,
 				4009098F2E9932F2006EC1EA /* HWMemory.hpp */,
-				400909912E9938DB006EC1EA /* HWMemory.cpp */,
 				40B9AECA2E991298000F05ED /* HWRegisters.hpp */,
 			);
 			path = Accel;
@@ -670,11 +586,9 @@
 				40B9AECC2E991298000F05ED /* HWRegisters.hpp in Headers */,
 				40424DB32E6DCD2F004F3BB6 /* HWAlignManager.hpp in Headers */,
 				40E812F42CF5A1FB004FDCC7 /* AmdDeviceMemoryManager.hpp in Headers */,
-				408B3DE22CDFA66F00CAE5D2 /* DCN1.hpp in Headers */,
 				409127642CE2F2D2004DBDB5 /* ASICCaps.hpp in Headers */,
 				407905672CF6F323000900FA /* VendorInfo.hpp in Headers */,
 				4030EB3C2E3819080070E610 /* AMDGFX9DCNDisplay.hpp in Headers */,
-				40F46B1D2E6DF54E00B0E9CE /* AMDGFX9DCN1Display.hpp in Headers */,
 				409127682CE2F360004DBDB5 /* DevCaps.hpp in Headers */,
 				408B3DEC2CDFB7DE00CAE5D2 /* HWBlock.hpp in Headers */,
 				401B4A022CF43589002B75A6 /* DebugEnabler.hpp in Headers */,
@@ -794,30 +708,24 @@
 				EF0400010000000000000001 /* UserSurfaceSync.cpp in Sources */,
 				EF0400010000000000000020 /* UserPatchCoordinator.cpp in Sources */,
 				EF0400010000000000000022 /* UserProcessFilter.cpp in Sources */,
-				EF0400010000000000000021 /* KernelDisplayEvidence.cpp in Sources */,
 				EF0400010000000000000010 /* UserOpenGL.cpp in Sources */,
 				EF0400010000000000000005 /* UserVideoDecode.cpp in Sources */,
 				EF0400010000000000000002 /* VCN.cpp in Sources */,
 				4068898B2A229BF600028D22 /* PatcherPlus.cpp in Sources */,
-				40A02CF82EAE40BD00ECB6DA /* KernelVersion.cpp in Sources */,
 				4003B5C330265153006F74E8 /* SurfaceInfo.hpp in Sources */,
 				4088AFF42E6E099800717265 /* RuntimeMC.cpp in Sources */,
 				4098F4ED302B9B6F00B475DE /* AmdAtomVramInfoIGP.cpp in Sources */,
-				400909922E9938DB006EC1EA /* HWMemory.cpp in Sources */,
 				40B9AECF2E991B1C000F05ED /* HWDisplay.cpp in Sources */,
 				407646582FC2531900C80503 /* HWAlignManager.cpp in Sources */,
-				40B9AEC92E9911A6000F05ED /* HWInterface.cpp in Sources */,
 				4068B3BA2E97D805007B46BB /* Kexts.cpp in Sources */,
 				401B49FF2CF43510002B75A6 /* DebugEnabler.cpp in Sources */,
 				40F39FDE2CDD60A4007AE975 /* Backlight.cpp in Sources */,
-				ECB100010000000000000001 /* ECBacklight.cpp in Sources */,
 				40F43C6A302BC94700A7DDE9 /* BiosParser.cpp in Sources */,
 				4054608C2CDBDF8C007865E5 /* AGDP.cpp in Sources */,
 				40FC5FDD29BF996900367F9D /* HWLibs.cpp in Sources */,
 				6C1B36662A407C6100B184DD /* AppleGFXHDA.cpp in Sources */,
 				40FC5FD529BF995000367F9D /* X6000FB.cpp in Sources */,
 				4030EB382E3818E10070E610 /* AMDGFX9DCNDisplay.cpp in Sources */,
-				405430992E6DF75B000AEB46 /* AMDGFX9DCN1Display.cpp in Sources */,
 				4054309B2E6DF772000AEB46 /* AMDGFX9DCN2Display.cpp in Sources */,
 				4059A1132E6DECA600F20858 /* DriverInjector.cpp in Sources */,
 				40FC5FD929BF995E00367F9D /* X5000.cpp in Sources */,
@@ -882,6 +790,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"PRODUCT_NAME=$(PRODUCT_NAME)",
 					"MODULE_VERSION=$(MODULE_VERSION)",
+					"NRED_TAHOE_ONLY=1",
 					"APPLE_KEXT_ASSERTIONS=1",
 					"MACH_ASSERT=1",
 					"DEBUG=1",
@@ -919,6 +828,13 @@
 					"-msse3",
 					"-mfpmath=sse",
 					"-mssse3",
+					"-msse4.2",
+					"-mpopcnt",
+					"-mlzcnt",
+					"-mbmi",
+					"-mbmi2",
+					"-mmovbe",
+					"-mtune=znver2",
 					"-ftree-vectorize",
 					"-fno-non-call-exceptions",
 					"-fno-builtin",
@@ -983,6 +899,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"PRODUCT_NAME=$(PRODUCT_NAME)",
 					"MODULE_VERSION=$(MODULE_VERSION)",
+					"NRED_TAHOE_ONLY=1",
 				);
 				GCC_SYMBOLS_PRIVATE_EXTERN = YES;
 				GCC_TREAT_INCOMPATIBLE_POINTER_TYPE_WARNINGS_AS_ERRORS = YES;
@@ -1018,6 +935,13 @@
 					"-msse3",
 					"-mfpmath=sse",
 					"-mssse3",
+					"-msse4.2",
+					"-mpopcnt",
+					"-mlzcnt",
+					"-mbmi",
+					"-mbmi2",
+					"-mmovbe",
+					"-mtune=znver2",
 					"-ftree-vectorize",
 					"-fno-non-call-exceptions",
 					"-fno-builtin",
@@ -1124,6 +1048,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"PRODUCT_NAME=$(PRODUCT_NAME)",
 					"MODULE_VERSION=$(MODULE_VERSION)",
+					"NRED_TAHOE_ONLY=1",
 					"APPLE_KEXT_ASSERTIONS=1",
 					"MACH_ASSERT=1",
 					"DEBUG=1",
@@ -1162,6 +1087,13 @@
 					"-msse3",
 					"-mfpmath=sse",
 					"-mssse3",
+					"-msse4.2",
+					"-mpopcnt",
+					"-mlzcnt",
+					"-mbmi",
+					"-mbmi2",
+					"-mmovbe",
+					"-mtune=znver2",
 					"-ftree-vectorize",
 					"-fno-non-call-exceptions",
 					"-fno-builtin",
@@ -1248,6 +1180,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"PRODUCT_NAME=$(PRODUCT_NAME)",
 					"MODULE_VERSION=$(MODULE_VERSION)",
+					"NRED_TAHOE_ONLY=1",
 					"DEBUG=1",
 				);
 				GCC_TREAT_INCOMPATIBLE_POINTER_TYPE_WARNINGS_AS_ERRORS = YES;
@@ -1277,6 +1210,13 @@
 					"-msse3",
 					"-mfpmath=sse",
 					"-mssse3",
+					"-msse4.2",
+					"-mpopcnt",
+					"-mlzcnt",
+					"-mbmi",
+					"-mbmi2",
+					"-mmovbe",
+					"-mtune=znver2",
 					"-ftree-vectorize",
 					"-fno-non-call-exceptions",
 					"-fno-builtin",

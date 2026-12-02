@@ -162,11 +162,15 @@ namespace UserPatchProfiles
         }
     };
 
+    // Il kext definisce NRED_TAHOE_ONLY: i dati di Sonoma e Sequoia restano nei sorgenti per i controlli in tools/,
+    // ma non finiscono nel binario.
     template<typename Callback>
     inline bool dispatch(UInt32 major, const Callback& callback)
     {
+#ifndef NRED_TAHOE_ONLY
         if (major == 23) { return callback(Sonoma{}); }
         if (major == 24) { return callback(Sequoia{}); }
+#endif
         if (major == 25) { return callback(Tahoe{}); }
         return false;
     }

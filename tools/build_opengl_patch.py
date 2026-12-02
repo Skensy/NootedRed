@@ -107,7 +107,7 @@ def generate(verify_local=False):
             header += f'    {{0, 0x{meta["address"]:X}, Native{kind}{major}, {size}, Original{kind}Refs{major}, {count}, Patched{kind}Refs{major}, {count}}},\n'
         header += '}, {{0, 0x128}, {1, 0}}};\n'
     header += 'inline constexpr Device Devices[] = {\n'+',\n'.join(devices)+'\n};\n'
-    header += ('inline const Device* findDevice(UInt32 major, UInt32 deviceID) {\n'
+    header += ('inline constexpr const Device* findDevice(UInt32 major, UInt32 deviceID) {\n'
                '    for (const auto& e : Devices) { if (e.major == major && e.deviceID == deviceID) { return &e; } }\n'
                '    return nullptr;\n}\n}\n')
     (WORK / 'patches.json').write_text(json.dumps(reports, indent=2)+'\n')

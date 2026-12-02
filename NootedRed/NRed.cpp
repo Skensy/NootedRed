@@ -22,7 +22,6 @@
 #include <IOKit/IOLib.h>
 #include <IOKit/IOTypes.h>
 #include <IOKit/pci/IOPCIDevice.h>
-#include <KernelDisplayEvidence.hpp>
 #include <Kexts.hpp>
 #include <NRed.hpp>
 #include <PenguinWizardry/RuntimeMC.hpp>
@@ -114,45 +113,13 @@ void NRed::hwLateInit()
     this->devRevision = (this->readReg32(NBIO_BASE_2 + RCC_DEV0_EPF0_STRAP0) & RCC_DEV0_EPF0_STRAP0_ATI_REV_ID_MASK)
                         >> RCC_DEV0_EPF0_STRAP0_ATI_REV_ID_SHIFT;
 
-    if (this->attributes.isRenoir()) {
-        if (!this->attributes.isGreenSardine() && this->devRevision == 0 && this->pciRevision >= 0x80
-            && this->pciRevision <= 0x84)
-        {
-            this->attributes.setRenoirE();
-        }
-    }
-    else {
-        if (this->devRevision >= 0x8) {
-            this->attributes.setRaven2();
-            this->enumRevision = 0x79;
-        }
-        else if (this->attributes.isPicasso()) {
-            this->enumRevision = 0x41;
-        }
-        else if (this->devRevision == 1) {
-            this->enumRevision = 0x20;
-        }
-        else {
-            this->enumRevision = 0x1;
-        }
-    }
+    // RenoirE needs different DDI caps.
+    PANIC_COND(this->devRevision == 0 && this->pciRevision >= 0x80 && this->pciRevision <= 0x84, "NRed",
+               "RenoirE is not supported by this build (revision 0x%X)", this->pciRevision);
 
-    const UInt8 attributesBits = (this->attributes.isPicasso() ? 1U : 0U) | (this->attributes.isRaven2() ? 2U : 0U)
-                                 | (this->attributes.isRenoir() ? 4U : 0U) | (this->attributes.isRenoirE() ? 8U : 0U)
-                                 | (this->attributes.isGreenSardine() ? 16U : 0U);
-    KernelDisplayEvidence::recordGFX9(this->deviceID, this->pciRevision, this->devRevision, this->enumRevision,
-                                      attributesBits, this->fbOffset);
-    KernelDisplayEvidence::publish();
-
-    DBGLOG("NRed", "deviceID = 0x%X", this->deviceID);
     DBGLOG("NRed", "pciRevision = 0x%X", this->pciRevision);
     DBGLOG("NRed", "fbOffset = 0x%llX", this->fbOffset);
     DBGLOG("NRed", "devRevision = 0x%X", this->devRevision);
-    DBGLOG("NRed", "isPicasso = %s", this->attributes.isPicasso() ? "true" : "false");
-    DBGLOG("NRed", "isRaven2 = %s", this->attributes.isRaven2() ? "true" : "false");
-    DBGLOG("NRed", "isRenoir = %s", this->attributes.isRenoir() ? "true" : "false");
-    DBGLOG("NRed", "isGreenSardine = %s", this->attributes.isGreenSardine() ? "true" : "false");
-    DBGLOG("NRed", "enumRevision = 0x%X", this->enumRevision);
 }
 
 void NRed::processPatcher()
@@ -176,26 +143,8 @@ void NRed::processPatcher()
     char hdaGfxBytes[] = "onboard-1";
     this->iGPU->setProperty("hda-gfx", hdaGfxBytes, sizeof(hdaGfxBytes));
 
-    this->deviceID = static_cast<UInt16>(WIOKit::readPCIConfigValue(this->iGPU, WIOKit::kIOPCIConfigDeviceID));
-    switch (this->deviceID) {
-        case 0x15D8: {
-            this->attributes.setPicasso();
-        } break;
-        case 0x15DD: {
-        } break;
-        case 0x164C:
-        case 0x1636: {
-            this->attributes.setRenoir();
-            this->enumRevision = 0x91;
-        } break;
-        case 0x15E7:
-        case 0x1638: {
-            this->attributes.setRenoir();
-            this->attributes.setGreenSardine();
-            this->enumRevision = 0xA1;
-        } break;
-        default: PANIC("NRed", "Unknown device ID: 0x%X", this->deviceID);
-    }
+    const auto deviceID = static_cast<UInt16>(WIOKit::readPCIConfigValue(this->iGPU, WIOKit::kIOPCIConfigDeviceID));
+    PANIC_COND(deviceID != DeviceID, "NRed", "This build only supports device 0x%X, found 0x%X", DeviceID, deviceID);
     this->pciRevision = static_cast<UInt8>(WIOKit::readPCIConfigValue(this->iGPU, WIOKit::kIOPCIConfigRevisionID));
 
     char name[128];

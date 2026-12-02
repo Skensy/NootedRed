@@ -1,22 +1,17 @@
 # 修复功能启动参数
 
-本版使用以下三个修复入口，不兼容此前的修复启动参数。
+本版（仅 Renoir 0x1636 + macOS 26）使用以下两个修复入口，不兼容此前的修复启动参数。
 
 | 参数 | 功能 | 省略时 |
 | --- | --- | --- |
 | `-NRedDisplayFix` | 花屏／卡顿修复，包含 SubmitGuard；按系统选择渲染补丁 | 显示修复全部关闭 |
 | `-NRedVideoFix` | VCN 硬件视频加速，包含 VP9 硬解及现有解码和编码路径 | VCN 桥接关闭 |
-| `NRedECFix=1` | 使用固件报告的 EC 背光来源 | EC 服务关闭 |
 
-三项均启用的启动参数：
+两项均启用的启动参数：
 
 ```text
--NRedDisplayFix -NRedVideoFix NRedECFix=1
+-NRedDisplayFix -NRedVideoFix
 ```
-
-只有需要主动切换固件控制来源时，才把 `NRedECFix=1` 改为 `NRedECFix=2`。
-`=2` 沿用强制模式，仍须核验固件调用结果和报告来源；固件若固定返回来源值，
-不能仅凭该值证明控制权切换。`=0`、其他无效值或省略参数均不启动 EC 服务。
 
 显示开关在 macOS 14/15/26 统一启用
 SrdShared、LegacyBlend、ComputeScratch 和 SubmitGuard，保留原生同步策略，不再启用 ImmediateSync。
@@ -31,7 +26,7 @@ OpenGL 在当前已验证页面内匹配完整修复块及引用，不主动读�
 设备、缓存、完整代码和 ABI 核验仍然生效，具体版本边界见
 [多系统适配](macos-multi-os-compat.md)。
 
-显示、视频和 EC 三项可独立启用，关闭某一项只需移除对应参数并重启。
+显示和视频两项可独立启用，关闭某一项只需移除对应参数并重启。
 共享缓存解析位置缓存（FVRC）默认启用，无需添加 `-NRedFVRC`。
 `-NRedNoFVRC` 可关闭该缓存并回退完整扫描，不改变显示／视频修复开关。
 映射身份使用短 VM 查询，保留共享对象、COW、完整函数及引用核验；不统计共享区域的驻留页。
@@ -44,12 +39,13 @@ OpenGL 在当前已验证页面内匹配完整修复块及引用，不主动读�
 应用和 WindowServer 始终补丁。`-NRedPatchAllProcs` 关闭该过滤，所有进程照常补丁；
 判定规则与诊断见 [进程过滤与 FVRC 复用](process-filter-fvrc.md)。
 
-以下诊断参数默认关闭，只用于测量，不改变补丁或电源行为：
+以下诊断参数默认关闭，只用于测量或对照（`-NRedGuardFull` 会改变守卫检查范围）：
 
 | 参数 | 作用 | 结果 |
 | --- | --- | --- |
 | `-NRedPhaseTiming` | 共享缓存补丁分阶段计时 | `NRedPhase<阶段>AvgUs/MaxUs/Samples` |
 | `-NRedRejectTrace` | 记录前 32 次被拒绝的共享缓存（pid、名称、基址、UUID） | `dmesg` |
+| `-NRedGuardFull` | 让 SubmitGuard 重新检查整个剩余命令缓冲区（修订 8 的行为），用于对照 4 KiB 窗口 | `NRedSubmitGuardFull=1` |
 | `-NRedVCNPowerTrace` | 统计 PowerPlay 对 VCN 的关断／开启请求，原函数照常执行 | `NRedVCNPG*` |
 
 启用 `-NRedVideoFix` 后，支持的 VCN 2.2 核显默认启用 VP9 硬解。Profile 0（8 位）输出 NV12，
@@ -66,18 +62,17 @@ Darwin 23/24/25 共用动态核验和 COW 事务。后端核验完整函数、�
 计数在下一次进程启动时发布到 ioreg。Darwin 23/24 仅记录请求和返回值，
 不读取未核验的 PowerPlay 对象布局；实际后端和关断状态显示为 Unknown。
 
-插件全局关闭 `-NRedOff`、调试参数及上游的 `AMDBacklight` 设置不在本次更名范围内；
-`AMDBacklight=0` 仍会阻止 EC 服务启动。
+插件全局关闭 `-NRedOff`、调试参数及上游的 `AMDBacklight` 设置不在本次更名范围内。
 
 以下旧修复参数应从配置中移除，本版不会读取：
 
 ```text
 -NRedImmediateSync -NRedSrdShared -NRedLegacyBlend -NRedComputeScratch
 -NRedTransfer1x1 -NRedVCN -NRedNoSubmitGuard -NRedHDRIntegerFilter
-NRedECBacklight=1 NRedECBacklight=2
+NRedECBacklight=1 NRedECBacklight=2 NRedECFix=1 NRedECFix=2
 ```
 
-诊断属性仍沿用模块名，例如 `NRedVCN*`、`NRedComputeScratch*`、`NRedECBacklight` 服务。
+诊断属性仍沿用模块名，例如 `NRedVCN*`、`NRedComputeScratch*`。
 这些名称是运行状态，不是旧参数兼容入口。
 `Enabled` 仅表示已注册；确认实际补丁写入还需检查 `Applied`／`WindowServerApplied`。
 

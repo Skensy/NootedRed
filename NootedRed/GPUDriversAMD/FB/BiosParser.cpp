@@ -8,10 +8,8 @@
 
 void* AmdAtomFwHelper::getImage(const UInt32 imageOffset, const UInt32 imageSize) const
 {
-    if (currentKernelVersion() >= MACOS_11) {
-        if (imageOffset + imageSize > bigsur.m_biosSize) { return nullptr; }
-        return &bigsur.m_biosImage[imageOffset];
-    }
+    if (imageOffset + imageSize > bigsur.m_biosSize) { return nullptr; }
+    return &bigsur.m_biosImage[imageOffset];
     if (imageOffset + imageSize > cat.m_biosSize) { return nullptr; }
     return &cat.m_biosImage[imageOffset];
 }

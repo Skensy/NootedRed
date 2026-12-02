@@ -27,7 +27,6 @@ Sonoma 的节坐标来自 23J631，Sequoia 来自 24H241。Sequoia 视频函数�
 - `-NRedVideoFix`：四种 VCN 2.2 APU 共用设备准入、23 项视频补丁和安装生命周期。
   FairPlay 客户端按签名权限选择 18 项 AMD 解码子集，排除 AppleGVA 与编码项；
   `NRedDRMVideoRevision=5` 标识 Darwin 23 已接入同一动态路径。
-- `NRedECFix=1`：沿用现有 EC 背光服务；完整说明见 [启动参数](boot-arguments.md)。
 
 Metal 仍只接受 `15D8 / 15DD / 15E7 / 1636 / 1638 / 164C`；
 VCN 仍只接受 `15E7 / 1636 / 1638 / 164C`，不开放 VCN1。

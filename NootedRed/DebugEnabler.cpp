@@ -33,12 +33,6 @@ static const UInt8 kDalDmLoggerShouldLogPartialPatternMask[] = {0xFF, 0xFF, 0xFF
 static const UInt8 kInitPopulateDcInitDataOriginal[] = {0x48, 0xB9, 0xDB, 0x1B, 0xFF, 0x7E, 0x10, 0x00, 0x00, 0x00};
 static const UInt8 kInitPopulateDcInitDataPatched[]  = {0x48, 0xB9, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
-// X6000FB: Enable more Display Core logs on Catalina (not sure how to enable all of them yet).
-static const UInt8 kInitPopulateDcInitDataCatalinaOriginal[] = {0x48, 0xC7, 0x87, 0x20, 0x02, 0x00,
-                                                                0x00, 0xDB, 0x1B, 0xFF, 0x7E};
-static const UInt8 kInitPopulateDcInitDataCatalinaPatched[]  = {0x48, 0xC7, 0x87, 0x20, 0x02, 0x00,
-                                                                0x00, 0xFF, 0xFF, 0xFF, 0xFF};
-
 // X6000FB: Enable all AmdBiosParserHelper logs.
 static const UInt8 kBiosParserHelperInitWithDataOriginal[] = {0x08, 0xC7, 0x07, 0x01, 0x00, 0x00, 0x00};
 static const UInt8 kBiosParserHelperInitWithDataPatched[]  = {0x08, 0xC7, 0x07, 0xFF, 0x00, 0x00, 0x00};
@@ -140,18 +134,9 @@ void DebugEnabler::processX6000FB(KernelPatcher& patcher, const size_t id, const
 
     if (checkKernelArgument("-NRedDebugUltra")) {
         // Enable all Display Core logs
-        if (currentKernelVersion() <= MACOS_10_15_X) {
-            const PenguinWizardry::MaskedLookupPatch patch{&kextRadeonX6000Framebuffer,
-                                                           kInitPopulateDcInitDataCatalinaOriginal,
-                                                           kInitPopulateDcInitDataCatalinaPatched, 1};
-            PANIC_COND(!patch.apply(patcher, slide, size), "DebugEnabler",
-                       "Failed to apply populateDcInitData patch (10.15)");
-        }
-        else {
-            const PenguinWizardry::MaskedLookupPatch patch{&kextRadeonX6000Framebuffer, kInitPopulateDcInitDataOriginal,
-                                                           kInitPopulateDcInitDataPatched, 1};
-            PANIC_COND(!patch.apply(patcher, slide, size), "DebugEnabler", "Failed to apply populateDcInitData patch");
-        }
+        const PenguinWizardry::MaskedLookupPatch patch{&kextRadeonX6000Framebuffer, kInitPopulateDcInitDataOriginal,
+                                                       kInitPopulateDcInitDataPatched, 1};
+        PANIC_COND(!patch.apply(patcher, slide, size), "DebugEnabler", "Failed to apply populateDcInitData patch");
     }
 
     // Enable all bios parser logs
@@ -161,42 +146,16 @@ void DebugEnabler::processX6000FB(KernelPatcher& patcher, const size_t id, const
                "Failed to apply AmdBiosParserHelper::initWithData patch");
 }
 
-void DebugEnabler::processX5000HWLibs(KernelPatcher& patcher, const size_t id, const mach_vm_address_t slide,
+void DebugEnabler::processX5000HWLibs(KernelPatcher& patcher, const size_t, const mach_vm_address_t slide,
                                       const size_t size)
 {
-    // TODO: Find them using a call pattern.
-    if (currentKernelVersion() <= MACOS_11_X) {
-        PenguinWizardry::PatternRouteRequest requests[] = {
-            {"_dmcu_assertion", ipAssertion}, {"_gc_assertion", ipAssertion},    {"_gvm_assertion", ipAssertion},
-            {"_mes_assertion", ipAssertion},  {"_psp_assertion", ipAssertion},   {"_sdma_assertion", ipAssertion},
-            {"_smu_assertion", ipAssertion},  {"_gc_debug_print", gcDebugPrint}, {"_psp_debug_print", pspDebugPrint},
-        };
-        PANIC_COND(!PenguinWizardry::PatternRouteRequest::routeAll(patcher, id, requests, slide, size), "DebugEnabler",
-                   "Failed to route HWLibs debug symbols");
-
-        // This function does not exist on macOS Catalina and below
-        if (currentKernelVersion().majorMatches(MACOS_11)) {
-            PenguinWizardry::PatternRouteRequest request{"_vcn_assertion", ipAssertion};
-            PANIC_COND(!request.route(patcher, id, slide, size), "DebugEnabler", "Failed to route vcn_assertion");
-        }
-
-        // This function was left unimplemented on macOS Catalina and below.
-        if (currentKernelVersion() <= MACOS_10_15_X) {
-            PenguinWizardry::PatternRouteRequest request{"__ZN14AmdTtlServices14cosDebugAssertEPvPKcS2_jS2_",
-                                                         cosDebugAssert};
-            PANIC_COND(!request.route(patcher, id, slide, size), "DebugEnabler", "Failed to route cosDebugAssert");
-        }
-    }
-
     const PenguinWizardry::MaskedLookupPatch atiPpSvcCtrPatch{
         &kextRadeonX5000HWLibs, kAtiPowerPlayServicesConstructorPattern, kAtiPowerPlayServicesConstructorPatternMask,
         kAtiPowerPlayServicesConstructorPatched, 1};
     PANIC_COND(!atiPpSvcCtrPatch.apply(patcher, slide, size), "DebugEnabler", "Failed to apply MCIL debugLevel patch");
-    if (currentKernelVersion() >= MACOS_11) {
-        const PenguinWizardry::MaskedLookupPatch amdLogPspPatch{&kextRadeonX5000HWLibs, kAmdLogPspPattern,
-                                                                kAmdLogPspMask, kAmdLogPspPatched, 1};
-        PANIC_COND(!amdLogPspPatch.apply(patcher, slide, size), "DebugEnabler", "Failed to apply amd_log_psp patch");
-    }
+    const PenguinWizardry::MaskedLookupPatch amdLogPspPatch{&kextRadeonX5000HWLibs, kAmdLogPspPattern,
+                                                            kAmdLogPspMask, kAmdLogPspPatched, 1};
+    PANIC_COND(!amdLogPspPatch.apply(patcher, slide, size), "DebugEnabler", "Failed to apply amd_log_psp patch");
 }
 
 void DebugEnabler::processX5000(KernelPatcher& patcher, const size_t id, const mach_vm_address_t slide,

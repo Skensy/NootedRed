@@ -12,9 +12,10 @@ class Main10Tests(unittest.TestCase):
     def test_personality_encode_version_matches_supported_profiles(self):
         xml = (ROOT / 'NootedRed/Personalities/com.apple.kext.AMDRadeonX5000.xml').read_bytes()
         profiles = plistlib.loads(b'<plist version="1.0">' + xml + b'</plist>')
+        self.assertEqual([profile['IOPCIMatch'] for profile in profiles], ['0x16361002'])
         for profile in profiles:
             devices = profile['IOPCIMatch']
-            is_vcn2 = '0x16381002' in devices
+            is_vcn2 = '0x16361002' in devices
             self.assertEqual(profile['IOGVAHEVCEncode'], '2' if is_vcn2 else '1', devices)
             expected = [1, 2] if is_vcn2 else [1]
             self.assertEqual(profile['IOGVAHEVCEncodeCapabilities']['VTSupportedProfileArray'], expected, devices)

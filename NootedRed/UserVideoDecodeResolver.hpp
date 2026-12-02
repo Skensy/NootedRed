@@ -15,7 +15,11 @@ namespace UserVideoDecodeResolver
         sizeof(UserSonomaVideoData::ResolverFunctions) / sizeof(UserSonomaVideoData::ResolverFunctions[0]);
     static constexpr auto LegacyFunctionCount =
         SonomaFunctionCount > SequoiaFunctionCount ? SonomaFunctionCount : SequoiaFunctionCount;
+#ifdef NRED_TAHOE_ONLY
+    static constexpr auto MaxFunctionCount = FunctionCount;
+#else
     static constexpr auto MaxFunctionCount = FunctionCount > LegacyFunctionCount ? FunctionCount : LegacyFunctionCount;
+#endif
     static_assert(UserSonomaVideoData::MaxPatchSize <= MaxPatchSize);
     static constexpr auto PatchCount = sizeof(Patches) / sizeof(Patches[0]);
     static_assert(ImageCount

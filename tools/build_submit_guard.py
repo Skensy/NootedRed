@@ -16,6 +16,9 @@ METHOD = '-[GFX9AMD_MtlCmdQueue submitCommandBuffers:count:]'
 METHOD_SHA256 = '5dafebcef79f820373dacf9998519ca35cdb87987805c150e15ee9eb0bb0886d'
 METHOD_ORIGINAL = bytes.fromhex("554889e54883ec10488d45f0488938")
 METHOD_PATCH_SIZE = len(METHOD_ORIGINAL)
+# macOS 26.7.3 (25G342), the only system this branch targets.
+CACHE_UUID = '5a3da575f02e33dc9b14f663050011e6'
+WINDOW = bytes.fromhex("b900100000")  # movl $0x1000,%ecx
 PLACEHOLDER = bytes.fromhex("49bb8877665544332211")  # movabs $0x1122334455667788,%r11
 
 
@@ -31,7 +34,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
-    cache = CacheReader()
+    cache = CacheReader(uuid=CACHE_UUID)
     try:
         address, code = cache.function(METHOD)
         if hashlib.sha256(code).hexdigest() != METHOD_SHA256 or code[:METHOD_PATCH_SIZE] != METHOD_ORIGINAL:
@@ -52,6 +55,9 @@ def main() -> None:
         raise SystemExit("守卫超过一页")
     if payload.count(PLACEHOLDER) != 1:
         raise SystemExit("守卫占位符数量不为 1")
+    if payload.count(WINDOW) != 1:
+        raise SystemExit("守卫窗口立即数数量不为 1")
+    window_offset = payload.index(WINDOW) + 1
     jump_offset = payload.index(PLACEHOLDER) + 2
 
     header = "// 由 tools/build_submit_guard.py 生成，不手工编辑。\n#pragma once\n#include <IOKit/IOTypes.h>\n"
@@ -59,6 +65,8 @@ def main() -> None:
     header += array("MethodOriginal", METHOD_ORIGINAL)
     header += f"inline constexpr UInt32 MethodPatchSize = {METHOD_PATCH_SIZE};\n"
     header += f"inline constexpr UInt32 PayloadJumpOffset = {jump_offset};\n"
+    header += f"inline constexpr UInt32 PayloadWindowOffset = {window_offset};\n"
+    header += "inline constexpr UInt32 FullWindow = 0x100000;\n"
     header += array("Payload", payload)
     header += "} // namespace UserSubmitGuardData\n"
     if args.check:

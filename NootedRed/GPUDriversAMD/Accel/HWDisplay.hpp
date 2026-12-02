@@ -202,33 +202,10 @@ struct AMDHWDisplayState
         static constexpr UInt8 IS_INTERLACED_SHIFT = 1;
         static constexpr UInt8 IS_BUILT_IN_SHIFT   = 2;
 
-        static constexpr UInt8 IS_FULLSCREEN_ENABLED_SHIFT = 5;    // Only <=12
-
-        struct Constants
-        {
-            UInt8 isAccelBackedShift;
-            UInt8 isIOFBFlipEnabledShift;
-            UInt8 isWSAASupportedShift;
-            UInt8 isDPTSupportedShift;
-
-            Constants()
-            {
-                if (currentKernelVersion() >= MACOS_13) {
-                    this->isAccelBackedShift     = 5;
-                    this->isIOFBFlipEnabledShift = 6;
-                    this->isWSAASupportedShift   = 7;
-                    this->isDPTSupportedShift    = 8;
-                }
-                else {
-                    this->isAccelBackedShift     = 6;
-                    this->isIOFBFlipEnabledShift = 7;
-                    this->isWSAASupportedShift   = 8;
-                    this->isDPTSupportedShift    = 9;
-                }
-            }
-        };
-
-        static Constants constants;
+        static constexpr UInt8 isAccelBackedShift{5};
+        static constexpr UInt8 isIOFBFlipEnabledShift{6};
+        static constexpr UInt8 isWSAASupportedShift{7};
+        static constexpr UInt8 isDPTSupportedShift{8};
 
         constexpr Status(const UInt32 bits) :
             bits{bits}
@@ -256,7 +233,7 @@ struct AMDHWDisplayState
         }                                                                \
     }
 
-#define GET_SET(_N)         GET_SET_(_N, constants.is##_N##Shift)
+#define GET_SET(_N)         GET_SET_(_N, is##_N##Shift)
 
         GET_SET_(Enabled, IS_ENABLED_SHIFT)
         GET_SET_(Interlaced, IS_INTERLACED_SHIFT)
@@ -276,20 +253,6 @@ struct AMDHWDisplayState
 };
 
 struct AMDVRRTimestampInfo
-{
-    UInt32 field0;    // ????
-    UInt32 lastTransactionTimestamp;
-    UInt32 currentFrameStartTimestamp;
-    UInt32 lastTransactionStartTime;
-    UInt32 currentFrameVTotal;
-    UInt32 horizontalLineTime;
-    UInt32 currentFrameTime;
-    UInt32 vTotalMin;
-    UInt32 vTotalMax;
-    UInt32 transactionOnGlassTime;
-};
-
-struct AMDVRRTimestampInfoVentura
 {
     UInt64 lastTransactionTimestamp;
     UInt64 currentFrameStartTimestamp;
@@ -335,106 +298,25 @@ private:
         RuntimeVFTBase                              vft;
         bool                                        (*init)(AMDRadeonX5000_AMDHWDisplay&, void*, void*){nullptr};
         mach_vm_address_t                           constructor{0};
-        ObjectField<UInt32[MAX_SUPPORTED_DISPLAYS]> scalerFlags;
-        ObjectField<bool>                           isDCN;
-        ObjectField<UInt32[MAX_SUPPORTED_DISPLAYS]> wsaaAttributes;
-        ObjectField<UInt32 (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32, UInt32*)>      vftGetMirroredDisplays;
+        static constexpr ObjectField<UInt32[MAX_SUPPORTED_DISPLAYS]> scalerFlags{0x500};
+        static constexpr ObjectField<bool> isDCN{0x518};
+        static constexpr ObjectField<UInt32[MAX_SUPPORTED_DISPLAYS]> wsaaAttributes{0x570};
+        static constexpr ObjectField<UInt32 (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32, UInt32*)> vftGetMirroredDisplays{0x168};
         static constexpr inline ObjectField<void (*)(AMDRadeonX5000_AMDHWDisplay*)> vftInitializeRegisters{0x118};
         static constexpr inline ObjectField<void (*)(AMDRadeonX5000_AMDHWDisplay*)> vftRestoreRegisters{0x120};
         static constexpr inline ObjectField<bool (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32, bool, bool, IOFramebuffer*,
                                                      FramebufferInfo*)>
                                                                             vftGetDisplayInfo{0x130};
-        ObjectField<UInt64 (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32)>       vftGetCurrentDisplayOffset;
-        ObjectField<void (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32, UInt64)> vftSetCurrentDisplayOffset;
-        ObjectField<UInt32 (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32*, UInt32, SInt32&, SInt32&, bool, bool)>
-                                                                                             vftWriteWaitForVLine;
-        ObjectField<void (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32, AMDSwapInterval)>         vftSetFlipControlRegister;
-        ObjectField<bool (*)(AMDRadeonX5000_AMDHWDisplay*, void*, void*)>                    vftInit;
-        ObjectField<ATIPixelMode (*)(AMDRadeonX5000_AMDHWDisplay*, CRTHWDepth, CRTHWFormat)> vftGetPixelMode;
-        ObjectField<ATIFormat (*)(AMDRadeonX5000_AMDHWDisplay*, ATIPixelMode)>               vftGetPixelFormat;
-        ObjectField<bool (*)(AMDRadeonX5000_AMDHWDisplay*, AMDPipeFlip*, UInt32, UInt64, UInt64, AMDSwapInterval,
-                             UInt32, const AMDTilingInfo*, ATIFormat, UInt32, AMDHWRotationAngle*, AMDPipeFlip*)>
-            vftWriteFlipParameters;
-        ObjectField<void (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32, UInt32*, UInt32*)>
-            vftGetDisplayModeViewportSpecificInfo;
-        ObjectField<UInt32 (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32, UInt32*, AMDSwapInterval, UInt64, UInt64)>
-                                                                     vftWriteFlipControlRegisters;
-        ObjectField<bool (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32)>  vftIsDisplayControlEnabled;
-        ObjectField<bool (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32)>  vftIsDisplayInterlaceEnabled;
-        ObjectField<bool (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32)>  vftIsFlipPending;
-        ObjectField<AMDFlipOption (*)(AMDRadeonX5000_AMDHWDisplay*)> vftGetFlipOption;
-        ObjectField<UInt32 (*)(AMDRadeonX5000_AMDHWDisplay*)>        vftGetNumberOfSupportedDisplays;
-
-        Constants()
-        {
-            if (currentKernelVersion() <= MACOS_10_14_X) {
-                this->vftGetCurrentDisplayOffset            = 0x220;
-                this->vftSetCurrentDisplayOffset            = 0x228;
-                this->vftWriteWaitForVLine                  = 0x250;
-                this->vftSetFlipControlRegister             = 0x258;
-                this->vftInit                               = 0x288;
-                this->vftGetPixelMode                       = 0x298;
-                this->vftGetPixelFormat                     = 0x2A0;
-                this->vftWriteFlipParameters                = 0x2B8;
-                this->vftGetDisplayModeViewportSpecificInfo = 0x2C8;
-                this->vftWriteFlipControlRegisters          = 0x2D0;
-                this->vftIsDisplayControlEnabled            = 0x2E8;
-                this->vftIsDisplayInterlaceEnabled          = 0x2F0;
-                this->vftIsFlipPending                      = 0x2F8;
-                this->vftGetNumberOfSupportedDisplays       = 0x1F8;
-            }
-            else {
-                if (currentKernelVersion() >= MACOS_13) {
-                    this->vftWriteWaitForVLine                  = 0x1C8;
-                    this->vftInit                               = 0x1F8;
-                    this->vftGetPixelMode                       = 0x210;
-                    this->vftGetPixelFormat                     = 0x218;
-                    this->vftWriteFlipParameters                = 0x230;
-                    this->vftGetDisplayModeViewportSpecificInfo = 0x238;
-                    this->vftIsDisplayControlEnabled            = 0x248;
-                    this->vftIsDisplayInterlaceEnabled          = 0x250;
-                    this->vftGetFlipOption                      = 0x258;
-                }
-                else {
-                    if (currentKernelVersion() >= MACOS_11) {
-                        this->vftInit          = 0x278;
-                        this->vftGetFlipOption = 0x2E8;
-                    }
-                    else {
-                        this->vftInit = 0x280;
-                    }
-
-                    this->vftGetCurrentDisplayOffset            = 0x210;
-                    this->vftSetCurrentDisplayOffset            = 0x218;
-                    this->vftSetFlipControlRegister             = 0x248;
-                    this->vftWriteWaitForVLine                  = 0x240;
-                    this->vftGetPixelMode                       = 0x290;
-                    this->vftGetPixelFormat                     = 0x298;
-                    this->vftWriteFlipParameters                = 0x2B0;
-                    this->vftGetDisplayModeViewportSpecificInfo = 0x2B8;
-                    this->vftWriteFlipControlRegisters          = 0x2C0;
-                    this->vftIsDisplayControlEnabled            = 0x2D0;
-                    this->vftIsDisplayInterlaceEnabled          = 0x2D8;
-                    this->vftIsFlipPending                      = 0x2E0;
-                }
-            }
-
-            if (currentKernelVersion() >= MACOS_13) {
-                this->scalerFlags            = 0x500;
-                this->isDCN                  = 0x518;
-                this->wsaaAttributes         = 0x570;
-                this->vftGetMirroredDisplays = 0x168;
-            }
-            else {
-                this->isDCN                  = 0x47DC;
-                this->scalerFlags            = 0x47C4;
-                this->vftGetMirroredDisplays = 0x198;
-                if (currentKernelVersion() >= MACOS_11) { this->wsaaAttributes = 0x4810; }
-                else {
-                    this->wsaaAttributes = 0x47E8;
-                }
-            }
-        }
+        static constexpr ObjectField<UInt32 (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32*, UInt32, SInt32&, SInt32&, bool, bool)> vftWriteWaitForVLine{0x1C8};
+        static constexpr ObjectField<bool (*)(AMDRadeonX5000_AMDHWDisplay*, void*, void*)> vftInit{0x1F8};
+        static constexpr ObjectField<ATIPixelMode (*)(AMDRadeonX5000_AMDHWDisplay*, CRTHWDepth, CRTHWFormat)> vftGetPixelMode{0x210};
+        static constexpr ObjectField<ATIFormat (*)(AMDRadeonX5000_AMDHWDisplay*, ATIPixelMode)> vftGetPixelFormat{0x218};
+        static constexpr ObjectField<bool (*)(AMDRadeonX5000_AMDHWDisplay*, AMDPipeFlip*, UInt32, UInt64, UInt64, AMDSwapInterval,
+                             UInt32, const AMDTilingInfo*, ATIFormat, UInt32, AMDHWRotationAngle*, AMDPipeFlip*)> vftWriteFlipParameters{0x230};
+        static constexpr ObjectField<void (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32, UInt32*, UInt32*)> vftGetDisplayModeViewportSpecificInfo{0x238};
+        static constexpr ObjectField<bool (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32)> vftIsDisplayControlEnabled{0x248};
+        static constexpr ObjectField<bool (*)(AMDRadeonX5000_AMDHWDisplay*, UInt32)> vftIsDisplayInterlaceEnabled{0x250};
+        static constexpr ObjectField<AMDFlipOption (*)(AMDRadeonX5000_AMDHWDisplay*)> vftGetFlipOption{0x258};
     };
 
     auto& vf() { return getMember<void*>(this, 0); }
@@ -458,16 +340,7 @@ public:
     auto& swizzleModes() { return getMember<UInt32[MAX_SUPPORTED_DISPLAYS]>(this, 0x410); }
     auto& scalerFlags() { return constants.scalerFlags(this); }
     auto& isDCN() { return constants.isDCN(this); }
-    auto& vrrTimestampInfo()
-    {
-        assert(currentKernelVersion() < MACOS_13 && currentKernelVersion() >= MACOS_11);
-        return getMember<AMDVRRTimestampInfo>(this, 0x47E0);
-    }
-    auto& vrrTimestampInfoVentura()
-    {
-        assert(currentKernelVersion() >= MACOS_13);
-        return getMember<AMDVRRTimestampInfoVentura>(this, 0x520);
-    }
+    auto& vrrTimestampInfo() { return getMember<AMDVRRTimestampInfo>(this, 0x520); }
     auto& wsaaAttributes() { return constants.wsaaAttributes(this); }
     auto  getMirroredDisplays(const UInt32 fbIndex, UInt32* const outBuffer)
     { return constants.vftGetMirroredDisplays(this->vf())(this, fbIndex, outBuffer); }

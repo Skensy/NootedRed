@@ -54,7 +54,7 @@ Objective-C 引用和运行时全局数据被误判为错误目标。
 完整结果、三配置构建和静态分析状态以交付包中的验证记录为准。
 
 构建使用 `f8179e5` 的干净归档与本次修改，不包含工作区已有的 EC／背光改动。
-参数继续使用 `-NRedDisplayFix -NRedVideoFix NRedECFix=1`，无需恢复旧参数。
+参数继续使用 `-NRedDisplayFix -NRedVideoFix`，无需恢复旧参数。
 
 安装后检查：
 

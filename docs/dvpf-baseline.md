@@ -19,43 +19,41 @@
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `NootedRed/AMDGFX9DCNDisplay.cpp` | `631cf21e12ed9f07115e14a476c1ec2c7ec71a3b206a7b8592fb5189d2f969ac` |
-| `NootedRed/KernelDisplayEvidence.cpp` | `cfb1861b6ecf5d05363910c7e5157b0c977e29c784c1d364fb35675474589cea` |
-| `NootedRed/KernelDisplayEvidence.hpp` | `ccc2b6c1e0f006073bfe58909f088dd74a9c1e21e689be0561f389ac19591895` |
-| `NootedRed/NRed.cpp` | `3c537bc30122fe58e4677acdd740c2adaf63f254f88bc14fd46ec4eade46c92a` |
+| `NootedRed/AMDGFX9DCNDisplay.cpp` | `98ed2ea83d5d51d18f324c439c9a4f664ed562a92a83ee04fec01561db7aa47f` |
+| `NootedRed/NRed.cpp` | `6615dfcf7a24625c2d3e57c5502452988da77294eb43dd8a4f36ae2851feb8ba` |
 | `NootedRed/UserCacheResolver.hpp` | `00dc02b0ff426e9a21da5480b42cb889bee2f22c24269bcdd6d5680c3c6d29df` |
-| `NootedRed/UserOpenGL.cpp` | `16f30c7cb1afb8a512085efca6de421d09e83db7cb54984d5cdf699940092f27` |
-| `NootedRed/UserOpenGLData.hpp` | `052dbfa0e4c1576f2213dac592a795eff3038ec535289eeb1b0425cf10a4a67b` |
+| `NootedRed/UserOpenGL.cpp` | `2c7e1afc3ab92937aa2f25f3bcfff800caf7b64551fb2a29e13d1621b5f4297b` |
+| `NootedRed/UserOpenGLData.hpp` | `1b9398517e8c0644440ab542e1eed87eee7b7db7782afefc2225497842e5ae97` |
 | `NootedRed/UserOpenGLResolver.hpp` | `42acd20b12135ec57e4a1d30b9be6b21802d0785f709b7a5c9b2c55895ee3f3d` |
 | `NootedRed/UserPatchCoordinator.cpp` | `65755f3abdfce7509be7d825fd22debedf4187e573f7fa7772ea83324bbdca50` |
 | `NootedRed/UserPatchCoordinator.hpp` | `ea4fa2bb1386690eb285bb3b9177a7468d2d0b6cfebe15195a42096dff420ae9` |
 | `NootedRed/UserPatchMapGate.hpp` | `6d0b86ad16a7453f85f4e03a087eeb6e7ee6c557deaa51648a951e492f8144c0` |
 | `NootedRed/UserPatchMemory.hpp` | `aed903b82c278a2a5eeac726f9eb39cda2877f8d74d1574cabf291e42571335b` |
-| `NootedRed/UserPatchProfiles.hpp` | `5b6da99cb93faf5af52865debfbd4942161e09d658112d1703fcedad33d3d36a` |
+| `NootedRed/UserPatchProfiles.hpp` | `d71e40653a25619352860ebbdcd655b2126beb613fec44470331f50d2083345a` |
 | `NootedRed/UserSequoiaSurfaceData.hpp` | `447c7f6161326d34a2a6a89df0e09ee5e76a1f39d31b463eda42c65e987c5883` |
 | `NootedRed/UserSharedCache.hpp` | `6fa181cc8412111a8279ad80b0059b7ddfdcdd7fe82a1550068be39f634f3274` |
 | `NootedRed/UserSonomaSurfaceData.hpp` | `4dc2a7781906b5682968040249e4c4a9fd99a4635b51ed69869211862cf6c523` |
-| `NootedRed/UserSubmitGuardData.hpp` | `bed8a615b699ecef57109bb775f7576ee8cfef1a717173139bc2b77fc075b5da` |
+| `NootedRed/UserSubmitGuardData.hpp` | `13216a2f5a2ef54843ae2198d2682fb4bb60c143d41011448f0b7eaa69dca683` |
 | `NootedRed/UserSurfaceConstructorData.hpp` | `8a8b5a05c9b06c11f29a565b3c9096c5bbc9fc940e00e3c0c9af9be2d175bfd2` |
-| `NootedRed/UserSurfaceSync.cpp` | `63de6e5a3c50a2f50ced1d4157cc1b12d3912eabb9b75adc7935d92ddae50327` |
+| `NootedRed/UserSurfaceSync.cpp` | `4aeb1546141f53777dda926e36752d80afdeff074681736f9994b55439bfea27` |
 | `NootedRed/UserSurfaceSyncData.hpp` | `76e288923a8750cd9bfdf7a495d05c3211b785b1af071b81d10431fb2d033ea4` |
-| `NootedRed/UserSurfaceSyncResolver.hpp` | `614636626a08c7d1b1632b7641dd856fa3e68dcb17527f019d69548aafb6f846` |
-| `NootedRed/UserVideoDecode.cpp` | `9deca9c333b32ab274d51df473e28063a4f0a3a05e0aa0af8176bcd2258c4c4d` |
-| `NootedRed/VPF/DisplayManifestData.hpp` | `dced49404ec5bf76bccba98afb0aa82ce0c2f411bde8e7318d5a54836c1425c7` |
+| `NootedRed/UserSurfaceSyncResolver.hpp` | `1c1e18265eb7fd1eeb441864033d004394c89d67244ad7c20b45ebbbf4a6b3a4` |
+| `NootedRed/UserVideoDecode.cpp` | `2835ea1c5fdb7be9b2fa99e1658520f52a8e6b5d97abf5deda4e03656fb3e8fe` |
+| `NootedRed/VPF/DisplayManifestData.hpp` | `35fedd4d274c001350b5a9e080e9d556149fb33d485f122e6fe1221f1c9040ec` |
 | `NootedRed/VPF/DisplayPlan.hpp` | `58af326be437dcf0fcf0b5eebc2b815a07ad440f2dcd6d8ac1c82d5e726a7006` |
 | `NootedRed/VPF/DisplayPlanAdapters.hpp` | `c811f717d97356c911a9bdb8c8921ac0a57ea4d27eb9e9a335d12b9bbe60288a` |
 | `NootedRed/VPF/ExecutableTrampolineResource.hpp` | `b2a6737b7a4833802ac7ab67fefed436390a9ed61f03773a6b854ce93e5ca0d5` |
 | `NootedRed/VPF/GLManifestData.hpp` | `ade5ab25a92be138695a3933891be4767388c7ebd9ab161ed600cc60098a17c2` |
 | `NootedRed/VPF/MetalTransactionExecutor.hpp` | `db17db74348da5cf6603d2807fc11c7f9d88f307e4cd344b954cbc190e8936ca` |
 | `NootedRed/VPF/ResolutionIdentity.hpp` | `6dde71324b6caf51b84f26c90fff6b1d2c43eb5bbb44df9b3a952f6774820ce9` |
-| `NootedRed/VPF/ValidatedPageBackend.hpp` | `7a8fbf89f88a4952a4fa6f710986d356320660d8054e0593567648de72e16bf3` |
+| `NootedRed/VPF/ValidatedPageBackend.hpp` | `cd401ae605b2518ff8352695bf0618b35fa50a9b3cccc84fbab41f05fb9b5d44` |
 | `NootedRed/VPF/VerifiedPatchPlan.hpp` | `f21f84aff90a12f02c0af3157dafde7a9956f51af30d58a916a435bd62b5d7d4` |
-| `NootedRed/X5000.cpp` | `b18e55ad547b712faacf8c774f69a500f92559130a5fd6369c1bbcee1ba94c5a` |
-| `NootedRed/X6000FB.cpp` | `aefd17aaf24fcfdad36b93e4401707fbbed3414544b5478c99075354b33e41e3` |
+| `NootedRed/X5000.cpp` | `2a659d0521607764525d892d324275217f490bb490a8826305d1b46df244733d` |
+| `NootedRed/X6000FB.cpp` | `1b0540d51d9b77538407143c348e9360125745f5b7555ef6e04328bd54888910` |
 | `tools/build_cache_section_targets.py` | `e227011183e39724a714d4bec0066da1ec098f5d90a8f1271f757b5c8de46b7e` |
-| `tools/build_opengl_patch.py` | `0427baa3682aafab4f7cd1601ba9965347cbd0e3b09c977cce54af35caf0f306` |
+| `tools/build_opengl_patch.py` | `339aea2ad33139bd2996f3b974ab911dbcb5891386b8486fd1761d6f6dcf49db` |
 | `tools/build_sequoia_surface.py` | `03ba6e3be23dd8c308dfe34612a593023006e995ecdf15ca8e22dff70be0e6f2` |
-| `tools/build_submit_guard.py` | `4d88184f28aee811afcf1ad4809bc692638b7d1b33f232cbdc59619c3822c0e0` |
+| `tools/build_submit_guard.py` | `f0e3c1a0620e45f4e6d36239ab6c7e5b86a9aef53a92e0da13065c5e8c7bf4c7` |
 | `tools/build_surface_sync_patch.py` | `1a2a4711105bf61ee186af5a0c0b642ca247375f4492e0e04c426e5f79589519` |
 | `tools/dvpf/gl_page_adapter_probe.cpp` | `0130b24c24a97eb65b74d4210137abeffc5e1cabc8e863a4a19a51e37a0d5e8c` |
 | `tools/fixtures/legacy-compat.json` | `e0b46680b6206a13e532bb6181c715acd89244da01f02a8ec259bdf402c9c19f` |
@@ -103,55 +101,6 @@
 - `NRedImmediateSyncVersion`
 - `NRedImmediateSyncWindowServerApplied`
 - `NRedImmediateSyncWindowServerPID`
-- `NRedKernelComputeVTable`
-- `NRedKernelDisplayEvidenceRevision`
-- `NRedKernelFlipFormat0`
-- `NRedKernelFlipFormat1`
-- `NRedKernelFlipFormat2`
-- `NRedKernelFlipFormat3`
-- `NRedKernelFlipPitch0`
-- `NRedKernelFlipPitch1`
-- `NRedKernelFlipPitch2`
-- `NRedKernelFlipPitch3`
-- `NRedKernelFlipRotation0`
-- `NRedKernelFlipRotation1`
-- `NRedKernelFlipRotation2`
-- `NRedKernelFlipRotation3`
-- `NRedKernelFlipWaitCount`
-- `NRedKernelFlipWaitMax`
-- `NRedKernelFlipWaitTotal`
-- `NRedKernelFramebufferDarwin`
-- `NRedKernelFramebufferFlags`
-- `NRedKernelGFX9Attributes`
-- `NRedKernelGFX9DeviceID`
-- `NRedKernelGFX9FbOffsetHigh`
-- `NRedKernelGFX9FbOffsetLow`
-- `NRedKernelGFX9Revisions`
-- `NRedKernelKextError`
-- `NRedKernelKextValid`
-- `NRedKernelScanoutChanges`
-- `NRedKernelScanoutFormat0`
-- `NRedKernelScanoutFormat1`
-- `NRedKernelScanoutFormat2`
-- `NRedKernelScanoutFormat3`
-- `NRedKernelScanoutSwizzle0`
-- `NRedKernelScanoutSwizzle1`
-- `NRedKernelScanoutSwizzle2`
-- `NRedKernelScanoutSwizzle3`
-- `NRedKernelX5000KextSize`
-- `NRedKernelX5000KextUUID0`
-- `NRedKernelX5000KextUUID1`
-- `NRedKernelX5000KextUUID2`
-- `NRedKernelX5000KextUUID3`
-- `NRedKernelX5000SourceVersionHigh`
-- `NRedKernelX5000SourceVersionLow`
-- `NRedKernelX6000FBKextSize`
-- `NRedKernelX6000FBKextUUID0`
-- `NRedKernelX6000FBKextUUID1`
-- `NRedKernelX6000FBKextUUID2`
-- `NRedKernelX6000FBKextUUID3`
-- `NRedKernelX6000FBSourceVersionHigh`
-- `NRedKernelX6000FBSourceVersionLow`
 - `NRedLegacyBlendApplied`
 - `NRedLegacyBlendEnabled`
 - `NRedLegacyBlendVersion`
@@ -197,6 +146,7 @@
 - `NRedSubmitGuardDisabled`
 - `NRedSubmitGuardDynamicRejected`
 - `NRedSubmitGuardEnabled`
+- `NRedSubmitGuardFull`
 - `NRedSubmitGuardRejected`
 - `NRedSubmitGuardRevision`
 - `NRedSubmitGuardRollbackFailed`
@@ -206,7 +156,7 @@
 
 ## 4. 设备白名单
 
-来自 `NRed.cpp` 的 APU 分类：
+来自 `tools/apu_devices.py` 的 APU 分类：
 
 `0x1638`, `0x15D8`, `0x15DD`, `0x15E7`, `0x1636`, `0x164C`
 
@@ -448,7 +398,6 @@ python3 tools/test_display_transaction_executor.py
 python3 tools/test_vpf_gl_page_adapter.py
 python3 tools/test_vpf_gl_dynamic_variants.py
 python3 tools/test_vpf_gl_mounted_evidence.py
-python3 tools/test_kernel_display_evidence.py
 python3 tools/test_vpf_display_semantic_variants.py
 python3 tools/vpf/build_gl_evidence.py --fixtures --check
 python3 tools/vpf/analyze_display_variants.py --fail-on-rejected

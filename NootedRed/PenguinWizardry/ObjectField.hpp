@@ -26,7 +26,7 @@ public:
         this->offset = other;
     }
 
-    ObjectField<T> operator+(const UInt32 value) const
+    constexpr ObjectField<T> operator+(const UInt32 value) const
     {
         assert(this->offset != InvalidOffset);
         return ObjectField<T>{this->offset + value};

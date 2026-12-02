@@ -52,8 +52,6 @@ TRACKED = (
     'NootedRed/VPF/GLManifestData.hpp',
     'NootedRed/VPF/ValidatedPageBackend.hpp',
     'NootedRed/VPF/ExecutableTrampolineResource.hpp',
-    'NootedRed/KernelDisplayEvidence.hpp',
-    'NootedRed/KernelDisplayEvidence.cpp',
     'NootedRed/X5000.cpp',
     'NootedRed/X6000FB.cpp',
     'NootedRed/AMDGFX9DCNDisplay.cpp',
@@ -92,7 +90,6 @@ TEST_COMMANDS = (
     'python3 tools/test_vpf_gl_page_adapter.py',
     'python3 tools/test_vpf_gl_dynamic_variants.py',
     'python3 tools/test_vpf_gl_mounted_evidence.py',
-    'python3 tools/test_kernel_display_evidence.py',
     'python3 tools/test_vpf_display_semantic_variants.py',
     'python3 tools/vpf/build_gl_evidence.py --fixtures --check',
     'python3 tools/vpf/analyze_display_variants.py --fail-on-rejected',
@@ -104,28 +101,9 @@ TEST_COMMANDS = (
 )
 
 _PROPERTY = re.compile(r'setProp32\("(NRed[A-Za-z0-9]+)"')
-_KERNEL_PROPERTIES = (
-    'NRedKernelComputeVTable', 'NRedKernelDisplayEvidenceRevision', 'NRedKernelFlipFormat0',
-    'NRedKernelFlipFormat1', 'NRedKernelFlipFormat2', 'NRedKernelFlipFormat3', 'NRedKernelFlipPitch0',
-    'NRedKernelFlipPitch1', 'NRedKernelFlipPitch2', 'NRedKernelFlipPitch3', 'NRedKernelFlipRotation0',
-    'NRedKernelFlipRotation1', 'NRedKernelFlipRotation2', 'NRedKernelFlipRotation3', 'NRedKernelFlipWaitCount',
-    'NRedKernelFlipWaitMax', 'NRedKernelFlipWaitTotal', 'NRedKernelFramebufferDarwin',
-    'NRedKernelFramebufferFlags', 'NRedKernelGFX9Attributes', 'NRedKernelGFX9DeviceID',
-    'NRedKernelGFX9FbOffsetHigh', 'NRedKernelGFX9FbOffsetLow', 'NRedKernelGFX9Revisions',
-    'NRedKernelKextError', 'NRedKernelKextValid', 'NRedKernelScanoutChanges', 'NRedKernelScanoutFormat0',
-    'NRedKernelScanoutFormat1', 'NRedKernelScanoutFormat2', 'NRedKernelScanoutFormat3',
-    'NRedKernelScanoutSwizzle0', 'NRedKernelScanoutSwizzle1', 'NRedKernelScanoutSwizzle2',
-    'NRedKernelScanoutSwizzle3', 'NRedKernelX5000KextSize', 'NRedKernelX5000KextUUID0',
-    'NRedKernelX5000KextUUID1', 'NRedKernelX5000KextUUID2', 'NRedKernelX5000KextUUID3',
-    'NRedKernelX5000SourceVersionHigh', 'NRedKernelX5000SourceVersionLow', 'NRedKernelX6000FBKextSize',
-    'NRedKernelX6000FBKextUUID0', 'NRedKernelX6000FBKextUUID1', 'NRedKernelX6000FBKextUUID2',
-    'NRedKernelX6000FBKextUUID3', 'NRedKernelX6000FBSourceVersionHigh',
-    'NRedKernelX6000FBSourceVersionLow',
-)
-
 
 def _properties() -> list[str]:
-    values = set(_KERNEL_PROPERTIES)
+    values = set()
     for relative in ('NootedRed/UserSurfaceSync.cpp', 'NootedRed/UserOpenGL.cpp',
                      'NootedRed/UserPatchCoordinator.cpp'):
         values.update(_PROPERTY.findall((ROOT / relative).read_text()))
@@ -225,7 +203,7 @@ def render_markdown(baseline: dict) -> str:
         '',
         '## 4. 设备白名单',
         '',
-        '来自 `NRed.cpp` 的 APU 分类：',
+        '来自 `tools/apu_devices.py` 的 APU 分类：',
         '',
         ', '.join(f'`0x{value:04X}`' for value in baseline['deviceWhitelist']),
         '',

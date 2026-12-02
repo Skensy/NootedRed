@@ -10,7 +10,7 @@
 | macOS 15 Sequoia | 24 | `-NRedDisplayFix`；`resolveMetal` + 动态 Submit | `-NRedVideoFix`；`UserSequoiaVideoData` 动态解析 | Manifest 覆盖 |
 | macOS 26 Tahoe | 25 | `-NRedDisplayFix`；`resolveMetal` + 动态 Submit | `-NRedVideoFix`；`UserVideoDecodeData` 动态解析 | Manifest 覆盖 |
 
-没有新增 VPF boot-args；`NRedECFix` 等与 VPF 无关。
+没有新增 VPF boot-args。
 
 ## 2. 显示组
 

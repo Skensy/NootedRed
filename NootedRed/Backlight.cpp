@@ -5,7 +5,6 @@
 // See LICENSE for details.
 
 #include <Backlight.hpp>
-#include <ECBacklight.hpp>
 #include <GPUDriversAMD/DC/SignalTypes.hpp>
 #include <Headers/kern_api.hpp>
 #include <Headers/kern_devinfo.hpp>
@@ -19,7 +18,6 @@
 #include <IOKit/graphics/IOGraphicsTypes.h>
 #include <Kexts.hpp>
 #include <NRed.hpp>
-#include <PenguinWizardry/KernelVersion.hpp>
 #include <PenguinWizardry/PatcherPlus.hpp>
 #include <libkern/OSTypes.h>
 #include <libkern/c++/OSData.h>
@@ -38,8 +36,6 @@ static const UInt8 kLinkCreatePatternMask[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF
                                                0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0x00, 0x00,
                                                0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00};
 
-static const UInt8 kDcLinkSetBacklightLevelPattern[]     = {0x55, 0x48, 0x89, 0xE5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55,
-                                                            0x41, 0x54, 0x53, 0x50, 0x41, 0x89, 0xD6, 0x41, 0x89, 0xF4};
 static const UInt8 kDcLinkSetBacklightLevelPattern1404[] = {0x55, 0x48, 0x89, 0xE5, 0x41, 0x57, 0x41, 0x56,
                                                             0x41, 0x55, 0x41, 0x54, 0x53, 0x50, 0x89, 0xD3,
                                                             0x41, 0x89, 0xF6, 0x49, 0x89, 0xFC};
@@ -54,20 +50,6 @@ static constexpr UInt32 kIOAppleBacklightAttribute = 'bklt';
 static Backlight moduleInstance;
 
 Backlight& Backlight::singleton() { return moduleInstance; }
-
-Backlight::Backlight()
-{
-    if (currentKernelVersion() <= MACOS_10_15_X) { this->dcLinkCapsField = 0x1EA; }
-    else if (currentKernelVersion().majorMatches(MACOS_11)) {
-        this->dcLinkCapsField = 0x26C;
-    }
-    else if (currentKernelVersion().majorMatches(MACOS_12)) {
-        this->dcLinkCapsField = 0x284;
-    }
-    else {
-        this->dcLinkCapsField = 0x28C;
-    }
-}
 
 void Backlight::init()
 {
@@ -93,18 +75,10 @@ void Backlight::init()
 void Backlight::processKext(KernelPatcher& patcher, const size_t id, const mach_vm_address_t slide, const size_t size)
 {
     if (kextRadeonX6000Framebuffer.loadIndex == id) {
-        if (currentKernelVersion() >= MACOS_14_4) {
-            PenguinWizardry::PatternSolveRequest solveRequest{
-                "_dc_link_set_backlight_level", this->orgDcLinkSetBacklightLevel, kDcLinkSetBacklightLevelPattern1404};
-            PANIC_COND(!solveRequest.solve(patcher, id, slide, size), "Backlight",
-                       "Failed to resolve dc_link_set_backlight_level");
-        }
-        else {
-            PenguinWizardry::PatternSolveRequest solveRequest{
-                "_dc_link_set_backlight_level", this->orgDcLinkSetBacklightLevel, kDcLinkSetBacklightLevelPattern};
-            PANIC_COND(!solveRequest.solve(patcher, id, slide, size), "Backlight",
-                       "Failed to resolve dc_link_set_backlight_level");
-        }
+        PenguinWizardry::PatternSolveRequest levelRequest{
+            "_dc_link_set_backlight_level", this->orgDcLinkSetBacklightLevel, kDcLinkSetBacklightLevelPattern1404};
+        PANIC_COND(!levelRequest.solve(patcher, id, slide, size), "Backlight",
+                   "Failed to resolve dc_link_set_backlight_level");
 
         PenguinWizardry::PatternSolveRequest solveRequest{
             "_dc_link_set_backlight_level_nits", this->orgDcLinkSetBacklightLevelNits,
@@ -160,8 +134,6 @@ bool Backlight::OnAppleBacklightDisplayLoad(void* const, void* const, IOService*
     if (current != nullptr) {
         __atomic_store_n(&singleton().curBacklightLvl, current->unsigned32BitValue(), __ATOMIC_RELEASE);
     }
-    NRedECBacklight::setDisplayReady(__atomic_load_n(&singleton().curBacklightLvl, __ATOMIC_ACQUIRE),
-                                     maxBrightness->unsigned32BitValue());
 
     return true;
 }
@@ -169,16 +141,6 @@ bool Backlight::OnAppleBacklightDisplayLoad(void* const, void* const, IOService*
 IOReturn Backlight::wrapSetAttributeForConnection(IOService* const framebuffer, const IOIndex connectIndex,
                                                   const IOSelect attribute, const uintptr_t value)
 {
-    if (attribute == kIOAppleBacklightAttribute && NRedECBacklight::hasBackend()) {
-        if (value > 0xFFFFFFFF) { return kIOReturnBadArgument; }
-        const auto status = NRedECBacklight::queue(static_cast<UInt32>(value),
-                                                   __atomic_load_n(&singleton().maxBacklightLvl, __ATOMIC_ACQUIRE));
-        if (status == kIOReturnSuccess) {
-            __atomic_store_n(&singleton().curBacklightLvl, static_cast<UInt32>(value), __ATOMIC_RELEASE);
-            return status;
-        }
-        if (status != kIOReturnUnsupported) { return status; }
-    }
     const auto ret = FunctionCast(wrapSetAttributeForConnection, singleton().orgSetAttributeForConnection)(
         framebuffer, connectIndex, attribute, value);
     if (attribute != kIOAppleBacklightAttribute) { return ret; }
@@ -203,11 +165,6 @@ IOReturn Backlight::wrapSetAttributeForConnection(IOService* const framebuffer, 
 IOReturn Backlight::wrapGetAttributeForConnection(IOService* framebuffer, IOIndex connectIndex, IOSelect attribute,
                                                   uintptr_t* value)
 {
-    if (attribute == kIOAppleBacklightAttribute && NRedECBacklight::hasBackend()) {
-        if (value == nullptr) { return kIOReturnBadArgument; }
-        *value = NRedECBacklight::currentLevel();
-        return kIOReturnSuccess;
-    }
     const auto ret = FunctionCast(wrapGetAttributeForConnection, singleton().orgGetAttributeForConnection)(
         framebuffer, connectIndex, attribute, value);
     if (attribute != kIOAppleBacklightAttribute) { return ret; }

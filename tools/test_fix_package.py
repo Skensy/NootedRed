@@ -13,7 +13,7 @@ OLD_FLAGS = [
 
 def validate(kext):
     data = (kext / 'Contents/MacOS/NootedRed').read_bytes()
-    for name in ['-NRedDisplayFix', '-NRedVideoFix', 'NRedECFix', '-NRedNoFVRC']:
+    for name in ['-NRedDisplayFix', '-NRedVideoFix', '-NRedNoFVRC', '-NRedGuardFull']:
         assert name.encode() + b'\0' in data, f'缺少新参数：{name}'
     for name in OLD_FLAGS:
         assert name.encode() + b'\0' not in data, f'残留旧参数：{name}'
@@ -37,8 +37,6 @@ def main():
     assert 'configureDisplay(checkKernelArgument("-NRedDisplayFix")' in nred
     assert nred.index('UserPatchCoordinator::configureDisplay') < nred.index('UserSurfaceSync::init(patcher)')
     assert 'UserOpenGL::init(patcher)' in (ROOT / 'NootedRed/NRed.cpp').read_text()
-    ec = (ROOT / 'NootedRed/ECBacklight.cpp').read_text()
-    assert 'PE_parse_boot_argn("NRedECBacklight"' not in ec
     for path in sys.argv[1:]:
         validate(Path(path))
     print('PASS fix arguments and FVRC default-on/opt-out; no legacy fix parsers or HDR candidate in checked kexts')

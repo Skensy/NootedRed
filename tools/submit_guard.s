@@ -1,5 +1,5 @@
 // 提交守卫：在 -[GFX9AMD_MtlCmdQueue submitCommandBuffers:count:] 入口执行。
-// 仅把记录中“已用尾..容量尾”的空闲区填成 PM4 filler (0x80000000)。
+// 仅把“已用尾”之后、不超过窗口（默认 4 KiB）且不越过容量尾的空闲区填成 PM4 filler (0x80000000)。
 // 不解析或改写已用区；若同批其他命令缓冲起点落在空闲区内，则在那里停止。
 // 随后执行原方法前 15 字节并跳回。不调用任何外部函数。
 // 参数：rdi=self, rsi=_cmd, rdx=buffers, rcx=count。
@@ -90,6 +90,14 @@ Lscan_tail:
     movq %r9, %rax
     subq %rdi, %rax
     je Lnext
+    // The driver submits every stream with its exact dword length, so only the area the CP may
+    // prefetch past the used end matters. The immediate is the window; -NRedGuardFull raises it.
+    movl $0x1000, %ecx
+    cmpq %rcx, %rax
+    jbe Lin_window
+    movq %rcx, %rax
+    leaq (%rdi,%rcx), %r9
+Lin_window:
     movabsq $0x8000000080000000, %rdx
     cmpq $128, %rax
     jb Lscalar

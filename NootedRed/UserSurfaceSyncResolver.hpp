@@ -22,8 +22,15 @@ namespace UserSurfaceSyncResolver
     using UserSharedCache::word;
     struct Plan
     {
+#ifdef NRED_TAHOE_ONLY
+        using WidestProfile                = UserPatchProfiles::Tahoe;
+        static constexpr UInt32 BufferSize = UserSurfaceSyncData::MaxPatchSize;
+#else
+        using WidestProfile                = UserPatchProfiles::Sequoia;
         static constexpr UInt32 BufferSize = UserSequoiaSurfaceData::MaxPatchSize;
         static_assert(BufferSize >= UserSonomaSurfaceData::MaxPatchSize);
+        static_assert(sizeof(WidestProfile::SurfaceImages) >= sizeof(UserPatchProfiles::Sonoma::SurfaceImages));
+#endif
         static_assert(BufferSize >= UserSurfaceSyncData::MaxPatchSize && BufferSize <= 512);
         UserSurfaceSyncData::Patch patches[4]{};
         UInt8                      original[4][BufferSize]{};
@@ -33,11 +40,9 @@ namespace UserSurfaceSyncResolver
         Image                      image;
         UInt8                      scan[Input::ScanSize];
         static constexpr UInt32    ImageCapacity =
-            sizeof(UserPatchProfiles::Sequoia::SurfaceImages) / sizeof(UserPatchProfiles::Sequoia::SurfaceImages[0]);
+            sizeof(WidestProfile::SurfaceImages) / sizeof(WidestProfile::SurfaceImages[0]);
         static_assert(ImageCapacity >= sizeof(UserPatchProfiles::Tahoe::SurfaceImages)
                                            / sizeof(UserPatchProfiles::Tahoe::SurfaceImages[0]));
-        static_assert(ImageCapacity >= sizeof(UserPatchProfiles::Sonoma::SurfaceImages)
-                                           / sizeof(UserPatchProfiles::Sonoma::SurfaceImages[0]));
         UserCacheResolver::ImageBounds scratchImages[ImageCapacity]{};
         UserCacheResolver::ImageBounds constructorImages[ImageCapacity]{};
     };

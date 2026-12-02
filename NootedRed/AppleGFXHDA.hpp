@@ -7,68 +7,27 @@
 #include <Headers/kern_patcher.hpp>
 #include <Headers/kern_util.hpp>
 #include <IOKit/IOService.h>
-#include <PenguinWizardry/KernelVersion.hpp>
 #include <PenguinWizardry/ObjectField.hpp>
 
 struct GFXHDAController
 {
-    ObjectField<IOService*> provider{0x98};
-    ObjectField<UInt32>     vendorID;
-    ObjectField<UInt32>     deviceID;
-    ObjectField<UInt16>     integratedCodecAddressMask;
-    ObjectField<UInt16>     codecAddressMask;
-    ObjectField<bool>       useRirb;
-    ObjectField<UInt32>     inputSampleLatency;
-    ObjectField<UInt8>      intIndex;
-    ObjectField<UInt32>     timeIntervalFilterOrder;
-    ObjectField<UInt32>     outputSampleLatency;
-    ObjectField<UInt32>     inputSafetyOffset;
-    ObjectField<UInt32>     outputSafetyOffset;
-    ObjectField<UInt32>     inputSafetyOffsetLowPower;
-    ObjectField<UInt32>     outputSafetyOffsetLowPower;
-    ObjectField<UInt32>     inputEntrySize;
-    ObjectField<UInt32>     outputEntrySize;
-    ObjectField<bool>       regAccessReady;
-
-    GFXHDAController()
-    {
-        if (currentKernelVersion() >= MACOS_10_15) {
-            this->vendorID                   = 0xEF0;
-            this->deviceID                   = 0xEF4;
-            this->integratedCodecAddressMask = 0x2CA;
-            this->codecAddressMask           = 0x2CC;
-            this->useRirb                    = 0x414;
-            this->timeIntervalFilterOrder    = 0x418;
-            this->intIndex                   = 0xE69;
-            this->inputSampleLatency         = 0xE6C;
-            this->outputSampleLatency        = 0xE70;
-            this->inputSafetyOffset          = 0xE74;
-            this->outputSafetyOffset         = 0xE78;
-            this->inputSafetyOffsetLowPower  = 0xE7C;
-            this->outputSafetyOffsetLowPower = 0xE80;
-            this->inputEntrySize             = 0x420;
-            this->outputEntrySize            = 0x424;
-            this->regAccessReady             = 0xEDC;
-        }
-        else {
-            this->vendorID                   = 0xED8;
-            this->deviceID                   = 0xEDC;
-            this->integratedCodecAddressMask = 0x2BA;
-            this->codecAddressMask           = 0x2BC;
-            this->useRirb                    = 0x404;
-            this->timeIntervalFilterOrder    = 0x408;
-            this->intIndex                   = 0xE59;
-            this->inputSampleLatency         = 0xE5C;
-            this->outputSampleLatency        = 0xE60;
-            this->inputSafetyOffset          = 0xE64;
-            this->outputSafetyOffset         = 0xE68;
-            this->inputSafetyOffsetLowPower  = 0xE6C;
-            this->outputSafetyOffsetLowPower = 0xE70;
-            this->inputEntrySize             = 0x410;
-            this->outputEntrySize            = 0x414;
-            this->regAccessReady             = 0xEC4;
-        }
-    }
+    static constexpr ObjectField<IOService*> provider{0x98};
+    static constexpr ObjectField<UInt32> vendorID{0xEF0};
+    static constexpr ObjectField<UInt32> deviceID{0xEF4};
+    static constexpr ObjectField<UInt16> integratedCodecAddressMask{0x2CA};
+    static constexpr ObjectField<UInt16> codecAddressMask{0x2CC};
+    static constexpr ObjectField<bool> useRirb{0x414};
+    static constexpr ObjectField<UInt32> inputSampleLatency{0xE6C};
+    static constexpr ObjectField<UInt8> intIndex{0xE69};
+    static constexpr ObjectField<UInt32> timeIntervalFilterOrder{0x418};
+    static constexpr ObjectField<UInt32> outputSampleLatency{0xE70};
+    static constexpr ObjectField<UInt32> inputSafetyOffset{0xE74};
+    static constexpr ObjectField<UInt32> outputSafetyOffset{0xE78};
+    static constexpr ObjectField<UInt32> inputSafetyOffsetLowPower{0xE7C};
+    static constexpr ObjectField<UInt32> outputSafetyOffsetLowPower{0xE80};
+    static constexpr ObjectField<UInt32> inputEntrySize{0x420};
+    static constexpr ObjectField<UInt32> outputEntrySize{0x424};
+    static constexpr ObjectField<bool> regAccessReady{0xEDC};
 };
 
 class AppleGFXHDA

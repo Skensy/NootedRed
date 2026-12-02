@@ -2446,7 +2446,7 @@ inline constexpr Device Devices[] = {
     {25, 0x1636, OS25PCI1636, &Resolver25, OS25PCI1636Patches},
     {25, 0x164C, OS25PCI164C, &Resolver25, OS25PCI164CPatches}
 };
-inline const Device* findDevice(UInt32 major, UInt32 deviceID) {
+inline constexpr const Device* findDevice(UInt32 major, UInt32 deviceID) {
     for (const auto& e : Devices) { if (e.major == major && e.deviceID == deviceID) { return &e; } }
     return nullptr;
 }

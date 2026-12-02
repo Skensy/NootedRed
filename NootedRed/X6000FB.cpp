@@ -16,7 +16,6 @@
 #include <Headers/kern_mach.hpp>
 #include <Headers/kern_patcher.hpp>
 #include <Headers/kern_util.hpp>
-#include <KernelDisplayEvidence.hpp>
 #include <IOKit/IOReturn.h>
 #include <IOKit/IOTypes.h>
 #include <IOKit/acpi/IOACPIPlatformExpert.h>
@@ -62,8 +61,6 @@ static const UInt8      kIRQMGRReadRegisterCallPatternMask[]      = {0xFF, 0xFF,
                                                                      0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
 static constexpr size_t kIRQMGRReadRegisterCallPatternJumpInstOff = 8;
 
-static const UInt8 kDpReceiverPowerCtrlPattern[] = {0x55, 0x48, 0x89, 0xE5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x53,
-                                                    0x48, 0x83, 0xEC, 0x10, 0x89, 0xF3, 0xB0, 0x02, 0x28, 0xD8};
 static const UInt8 kDpReceiverPowerCtrlPattern1404[] = {0x55, 0x48, 0x89, 0xE5, 0x41, 0x57, 0x41, 0x56,
                                                         0x41, 0x54, 0x53, 0x48, 0x83, 0xEC, 0x10, 0x41,
                                                         0x89, 0xF7, 0xB0, 0x02, 0x44, 0x28, 0xF8};
@@ -98,63 +95,17 @@ static const UInt8 kPopulateDeviceInfoPatched[]{0xBE, 0x2F, 0x0D, 0x00, 0x00, 0x
 static const UInt8 kInitializeDmcubServices1Original[] = {0x81, 0x79, 0x2C, 0x8F, 0x00, 0x00, 0x00};
 static const UInt8 kInitializeDmcubServices1Patched[]  = {0x39, 0xC0, 0x66, 0x90, 0x66, 0x90, 0x90};
 
-// Set DMCUB ASIC constant to DCN 2.1
-static const UInt8 kInitializeDmcubServices2Original[] = {0x83, 0xC0, 0xC4, 0x83, 0xF8, 0x0A, 0xB8,
-                                                          0x03, 0x00, 0x00, 0x00, 0x83, 0xD0, 0x00};
-static const UInt8 kInitializeDmcubServices2Patched[]  = {0xB8, 0x02, 0x00, 0x00, 0x00, 0x66, 0x90,
-                                                          0x66, 0x90, 0x66, 0x90, 0x66, 0x90, 0x90};
-
 // Ditto, 14.4+
 static const UInt8 kInitializeDmcubServices2Original1404[] = {0x83, 0xC0, 0xC4, 0x31, 0xC9, 0x83,
                                                               0xF8, 0x0A, 0x83, 0xD1, 0x03};
 static const UInt8 kInitializeDmcubServices2Patched1404[]  = {0xB9, 0x02, 0x00, 0x00, 0x00, 0x66,
                                                               0x90, 0x66, 0x90, 0x66, 0x90};
 
-// Ditto, 10.15
-static const UInt8 kInitializeDmcubServices2Original1015[] = {0xC7, 0x46, 0x20, 0x01, 0x00, 0x00, 0x00};
-static const UInt8 kInitializeDmcubServices2Patched1015[]  = {0xC7, 0x46, 0x20, 0x02, 0x00, 0x00, 0x00};
-
-// 10.15: Set inst_const_size/bss_data_size to 0. To disable DMCUB firmware loading logic.
-static const UInt8 kInitializeHardware1Original[] = {0x49, 0xBC, 0x00, 0x0A, 0x01, 0x00, 0xF4, 0x01, 0x00, 0x00};
-static const UInt8 kInitializeHardware1Patched[]  = {0x49, 0xC7, 0xC4, 0x00, 0x00, 0x00, 0x00, 0x90, 0x90, 0x90};
-
-// 10.15: Set fw_inst_const to nullptr, pt.2 of above.
-static const UInt8 kInitializeHardware2Original[]     = {0x4C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x4C, 0x00, 0x00,
-                                                         0x10, 0x4C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x4C};
-static const UInt8 kInitializeHardware2OriginalMask[] = {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00,
-                                                         0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF};
-static const UInt8 kInitializeHardware2Patched[]      = {0x49, 0xC7, 0xC5, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                                         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-static const UInt8 kInitializeHardware2PatchedMask[]  = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00,
-                                                         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-
-// 10.15: Disable DMCUB firmware loading from DAL. HWLibs should be doing that.
-static const UInt8 kAmdDalServicesInitializeOriginal[]     = {0xBE, 0x01, 0x00, 0x00, 0x00, 0xE8, 0x00,
-                                                              0x00, 0x00, 0x00, 0x49, 0x00, 0x00, 0x60};
-static const UInt8 kAmdDalServicesInitializeOriginalMask[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00,
-                                                              0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0xFF};
-static const UInt8 kAmdDalServicesInitializePatched[]      = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                                              0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-static const UInt8 kAmdDalServicesInitializePatchedMask[]  = {0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00,
-                                                              0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-
 // Change cursor and underflow tracker count to 4 instead of 6.
 static const UInt8 kCreateControllerServicesOriginal[]     = {0x40, 0x00, 0x00, 0x40, 0x83, 0x00, 0x06};
 static const UInt8 kCreateControllerServicesOriginalMask[] = {0xF0, 0x00, 0x00, 0xF0, 0xFF, 0x00, 0xFF};
 static const UInt8 kCreateControllerServicesPatched[]      = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04};
 static const UInt8 kCreateControllerServicesPatchedMask[]  = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0F};
-
-// Ditto, 10.15.
-static const UInt8 kCreateControllerServicesOriginal1015[]     = {0x48, 0x00, 0x00, 0x48, 0x83, 0x00, 0x05};
-static const UInt8 kCreateControllerServicesOriginalMask1015[] = {0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0xFF};
-static const UInt8 kCreateControllerServicesPatched1015[]      = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03};
-static const UInt8 kCreateControllerServicesPatchedMask1015[]  = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0F};
-
-// Change cursor count to 4 instead of 6.
-static const UInt8 kSetupCursorsOriginal[]     = {0x40, 0x83, 0x00, 0x05};
-static const UInt8 kSetupCursorsOriginalMask[] = {0xF0, 0xFF, 0x00, 0xFF};
-static const UInt8 kSetupCursorsPatched[]      = {0x00, 0x00, 0x00, 0x03};
-static const UInt8 kSetupCursorsPatchedMask[]  = {0x00, 0x00, 0x00, 0x0F};
 
 // Ditto, 12.0+.
 static const UInt8 kSetupCursorsOriginal12[]     = {0x40, 0x83, 0x00, 0x06};
@@ -191,11 +142,6 @@ void X6000FB::processKext(KernelPatcher& patcher, size_t id, mach_vm_address_t s
     if (kextRadeonX6000Framebuffer.loadIndex != id) { return; }
 
     NRed::singleton().hwLateInit();
-    KernelDisplayEvidence::captureKext(KernelDisplayEvidence::Kext::X6000FB, slide, size);
-    KernelDisplayEvidence::recordFramebuffer(
-        currentKernelVersion().major(), NRed::singleton().getAttributes().isRenoir(),
-        NRed::singleton().getAttributes().isPicasso(), NRed::singleton().getAttributes().isRenoirE());
-    KernelDisplayEvidence::publish();
 
     CAILAsicCapsEntry*                   orgAsicCapsTable       = nullptr;
     void*                                orgAmdAsicInfoNavi10VT = nullptr;
@@ -214,43 +160,32 @@ void X6000FB::processKext(KernelPatcher& patcher, size_t id, mach_vm_address_t s
     PANIC_COND(MachInfo::setKernelWriting(true, KernelPatcher::kernelWriteLock) != KERN_SUCCESS, "X6000FB",
                "Failed to enable kernel writing");
     getMember<decltype(getGpuBrandingNameListRenoir)*>(orgAmdAsicInfoNavi10VT, 0x228) =
-        NRed::singleton().getAttributes().isRenoir()  ? getGpuBrandingNameListRenoir :
-        NRed::singleton().getAttributes().isPicasso() ? getGpuBrandingNameListPicasso :
-                                                        getGpuBrandingNameListRaven;
+        getGpuBrandingNameListRenoir;
     MachInfo::setKernelWriting(false, KernelPatcher::kernelWriteLock);
 
     if (checkKernelArgument("-NRedDPDelay")) {
-        if (currentKernelVersion() >= MACOS_14_4) {
-            PenguinWizardry::PatternRouteRequest request{"_dp_receiver_power_ctrl", wrapDpReceiverPowerCtrl,
-                                                         this->orgDpReceiverPowerCtrl, kDpReceiverPowerCtrlPattern1404};
-            PANIC_COND(!request.route(patcher, id, slide, size), "X6000FB",
-                       "Failed to route dp_receiver_power_ctrl (14.4+)");
-        }
-        else {
-            PenguinWizardry::PatternRouteRequest request{"_dp_receiver_power_ctrl", wrapDpReceiverPowerCtrl,
-                                                         this->orgDpReceiverPowerCtrl, kDpReceiverPowerCtrlPattern};
-            PANIC_COND(!request.route(patcher, id, slide, size), "X6000FB", "Failed to route dp_receiver_power_ctrl");
-        }
+        PenguinWizardry::PatternRouteRequest request{"_dp_receiver_power_ctrl", wrapDpReceiverPowerCtrl,
+                                                     this->orgDpReceiverPowerCtrl, kDpReceiverPowerCtrlPattern1404};
+        PANIC_COND(!request.route(patcher, id, slide, size), "X6000FB",
+                   "Failed to route dp_receiver_power_ctrl (14.4+)");
     }
 
-    if (currentKernelVersion() >= MACOS_13) {
-        this->orgMessageAccelerator = patcher.solveSymbol<decltype(this->orgMessageAccelerator)>(
-            id, "__ZNK34AMDRadeonX6000_AmdRadeonController18messageAcceleratorE25_eAMDAccelIOFBRequestTypePvS1_S1_",
-            slide, size);
-        PANIC_COND(this->orgMessageAccelerator == nullptr, "X6000FB", "Failed to resolve messageAccelerator");
+    this->orgMessageAccelerator = patcher.solveSymbol<decltype(this->orgMessageAccelerator)>(
+        id, "__ZNK34AMDRadeonX6000_AmdRadeonController18messageAcceleratorE25_eAMDAccelIOFBRequestTypePvS1_S1_",
+        slide, size);
+    PANIC_COND(this->orgMessageAccelerator == nullptr, "X6000FB", "Failed to resolve messageAccelerator");
 
-        KernelPatcher::RouteRequest request{"__ZN34AMDRadeonX6000_AmdRadeonController7powerUpEv", wrapControllerPowerUp,
-                                            this->orgControllerPowerUp};
-        PANIC_COND(!patcher.routeMultiple(id, &request, 1, slide, size), "X6000FB", "Failed to route powerUp");
+    KernelPatcher::RouteRequest powerUpRequest{"__ZN34AMDRadeonX6000_AmdRadeonController7powerUpEv",
+                                               wrapControllerPowerUp, this->orgControllerPowerUp};
+    PANIC_COND(!patcher.routeMultiple(id, &powerUpRequest, 1, slide, size), "X6000FB", "Failed to route powerUp");
 
-        const PenguinWizardry::MaskedLookupPatch patches[] = {
-            {&kextRadeonX6000Framebuffer, kControllerPowerUpOriginal, kControllerPowerUpOriginalMask,
-             kControllerPowerUpReplace, kControllerPowerUpReplaceMask, 1},
-            {&kextRadeonX6000Framebuffer, kValidateDetailedTimingOriginal, kValidateDetailedTimingPatched, 1},
-        };
-        PANIC_COND(!PenguinWizardry::MaskedLookupPatch::applyAll(patcher, patches, slide, size), "X6000FB",
-                   "Failed to apply logic revert patches");
-    }
+    const PenguinWizardry::MaskedLookupPatch patches[] = {
+        {&kextRadeonX6000Framebuffer, kControllerPowerUpOriginal, kControllerPowerUpOriginalMask,
+         kControllerPowerUpReplace, kControllerPowerUpReplaceMask, 1},
+        {&kextRadeonX6000Framebuffer, kValidateDetailedTimingOriginal, kValidateDetailedTimingPatched, 1},
+    };
+    PANIC_COND(!PenguinWizardry::MaskedLookupPatch::applyAll(patcher, patches, slide, size), "X6000FB",
+               "Failed to apply logic revert patches");
 
     PenguinWizardry::PatternRouteRequest requests[] = {
         {"__ZNK15AmdAtomVramInfo16populateVramInfoER16AtomFirmwareInfo", wrapPopulateVramInfo, kPopulateVramInfoPattern,
@@ -275,96 +210,58 @@ void X6000FB::processKext(KernelPatcher& patcher, size_t id, mach_vm_address_t s
     PANIC_COND(!PenguinWizardry::JumpPatternRouteRequest::routeAll(patcher, id, atombiosRequests, slide, size),
                "X6000FB", "Failed to route ATOMBIOS-related functions");
 
-    if (currentKernelVersion() >= MACOS_11) {
-        PenguinWizardry::JumpPatternRouteRequest createPspDirectoryRequest{
-            "__ZN19AmdAtomPspDirectory18createPspDirectoryEP15AmdAtomFwHelperj",
-            wrapCreatePspDirectory,
-            this->orgCreatePspDirectory,
-            kCreatePspDirectoryCallPattern,
-            kCreatePspDirectoryCallPatternMask,
-            kCreatePspDirectoryCallPatternJumpInstOff};
-        PANIC_COND(!createPspDirectoryRequest.route(patcher, id, slide, size), "X6000FB",
-                   "Failed to route createPspDirectory");
+    PenguinWizardry::JumpPatternRouteRequest createPspDirectoryRequest{
+        "__ZN19AmdAtomPspDirectory18createPspDirectoryEP15AmdAtomFwHelperj",
+        wrapCreatePspDirectory,
+        this->orgCreatePspDirectory,
+        kCreatePspDirectoryCallPattern,
+        kCreatePspDirectoryCallPatternMask,
+        kCreatePspDirectoryCallPatternJumpInstOff};
+    PANIC_COND(!createPspDirectoryRequest.route(patcher, id, slide, size), "X6000FB",
+               "Failed to route createPspDirectory");
 
-        if (currentKernelVersion() <= MACOS_12_X) {
-            PenguinWizardry::PatternRouteRequest getTriageHardwareDataRequest{
-                "__ZN38AMDRadeonX6000_AmdRadeonControllerNavi21getTriageHardwareDataEjP12_AMD_TRIAGE_",
-                NRed::singleton().getAttributes().isRenoir() ? getTriageHardwareDataRN : getTriageHardwareDataRV};
-            PANIC_COND(!getTriageHardwareDataRequest.route(patcher, id, slide, size), "X6000FB",
-                       "Failed to route getTriageHardwareData");
-        }
+    KernelPatcher::RouteRequest registerAccessRequest{
+        "__ZN32AMDRadeonX6000_AmdRegisterAccess20createRegisterAccessERNS_8InitDataE", wrapCreateRegisterAccess,
+        this->orgCreateRegisterAccess};
+    PANIC_COND(!patcher.routeMultiple(id, &registerAccessRequest, 1, slide, size), "X6000FB",
+               "Failed to route createRegisterAccess");
 
-        KernelPatcher::RouteRequest request{
-            "__ZN32AMDRadeonX6000_AmdRegisterAccess20createRegisterAccessERNS_8InitDataE", wrapCreateRegisterAccess,
-            this->orgCreateRegisterAccess};
-        PANIC_COND(!patcher.routeMultiple(id, &request, 1, slide, size), "X6000FB",
-                   "Failed to route createRegisterAccess");
-    }
-
-    if (NRed::singleton().getAttributes().isRenoir()) {
-        PenguinWizardry::PatternRouteRequest request{"_IH_4_0_IVRing_InitHardware", wrapIH40IVRingInitHardware,
-                                                     this->orgIH40IVRingInitHardware, kIH40IVRingInitHardwarePattern,
-                                                     kIH40IVRingInitHardwarePatternMask};
-        PANIC_COND(!request.route(patcher, id, slide, size), "X6000FB", "Failed to route IH_4_0_IVRing_InitHardware");
-        PenguinWizardry::JumpPatternRouteRequest jumpPatternRequest{"_IRQMGR_WriteRegister",
-                                                                    wrapIRQMGRWriteRegister,
-                                                                    this->orgIRQMGRWriteRegister,
-                                                                    kIRQMGRWriteRegisterCallPattern,
-                                                                    kIRQMGRWriteRegisterCallPatternMask,
-                                                                    kIRQMGRWriteRegisterCallPatternJumpInstOff};
-        PANIC_COND(!jumpPatternRequest.route(patcher, id, slide, size), "X6000FB",
-                   "Failed to route IRQMGR_WriteRegister");
-        PenguinWizardry::JumpPatternSolveRequest jumpPatternSolveRequest{
-            "_IRQMGR_ReadRegister", this->irqMGRReadRegister, kIRQMGRReadRegisterCallPattern,
-            kIRQMGRReadRegisterCallPatternMask, kIRQMGRReadRegisterCallPatternJumpInstOff};
-        PANIC_COND(!jumpPatternSolveRequest.solve(patcher, id, slide, size), "X6000FB",
-                   "Failed to solve IRQMGR_ReadRegister");
-    }
+    PenguinWizardry::PatternRouteRequest ihRequest{"_IH_4_0_IVRing_InitHardware", wrapIH40IVRingInitHardware,
+                                                 this->orgIH40IVRingInitHardware, kIH40IVRingInitHardwarePattern,
+                                                 kIH40IVRingInitHardwarePatternMask};
+    PANIC_COND(!ihRequest.route(patcher, id, slide, size), "X6000FB", "Failed to route IH_4_0_IVRing_InitHardware");
+    PenguinWizardry::JumpPatternRouteRequest jumpPatternRequest{"_IRQMGR_WriteRegister",
+                                                                wrapIRQMGRWriteRegister,
+                                                                this->orgIRQMGRWriteRegister,
+                                                                kIRQMGRWriteRegisterCallPattern,
+                                                                kIRQMGRWriteRegisterCallPatternMask,
+                                                                kIRQMGRWriteRegisterCallPatternJumpInstOff};
+    PANIC_COND(!jumpPatternRequest.route(patcher, id, slide, size), "X6000FB",
+               "Failed to route IRQMGR_WriteRegister");
+    PenguinWizardry::JumpPatternSolveRequest jumpPatternSolveRequest{
+        "_IRQMGR_ReadRegister", this->irqMGRReadRegister, kIRQMGRReadRegisterCallPattern,
+        kIRQMGRReadRegisterCallPatternMask, kIRQMGRReadRegisterCallPatternJumpInstOff};
+    PANIC_COND(!jumpPatternSolveRequest.solve(patcher, id, slide, size), "X6000FB",
+               "Failed to solve IRQMGR_ReadRegister");
 
     const PenguinWizardry::MaskedLookupPatch patch{&kextRadeonX6000Framebuffer, kPopulateDeviceInfoOriginal,
                                                    kPopulateDeviceInfoMask,     kPopulateDeviceInfoPatched,
                                                    kPopulateDeviceInfoMask,     1};
     PANIC_COND(!patch.apply(patcher, slide, size), "X6000FB", "Failed to apply populateDeviceInfo patch");
 
-    if (NRed::singleton().getAttributes().isRenoir()) {
-        const PenguinWizardry::MaskedLookupPatch patch{&kextRadeonX6000Framebuffer, kInitializeDmcubServices1Original,
-                                                       kInitializeDmcubServices1Patched, 1};
-        PANIC_COND(!patch.apply(patcher, slide, size), "X6000FB",
-                   "Failed to apply initializeDmcubServices family id patch");
-        if (currentKernelVersion() <= MACOS_10_15_X) {
-            const PenguinWizardry::MaskedLookupPatch patches[] = {
-                {&kextRadeonX6000Framebuffer, kInitializeDmcubServices2Original1015,
-                 kInitializeDmcubServices2Patched1015, 1},
-                {&kextRadeonX6000Framebuffer, kInitializeHardware1Original, kInitializeHardware1Patched, 1},
-                {&kextRadeonX6000Framebuffer, kInitializeHardware2Original, kInitializeHardware2OriginalMask,
-                 kInitializeHardware2Patched, kInitializeHardware2PatchedMask, 1},
-                {&kextRadeonX6000Framebuffer, kAmdDalServicesInitializeOriginal, kAmdDalServicesInitializeOriginalMask,
-                 kAmdDalServicesInitializePatched, kAmdDalServicesInitializePatchedMask, 1},
-            };
-            PANIC_COND(!PenguinWizardry::MaskedLookupPatch::applyAll(patcher, patches, slide, size), "X6000FB",
-                       "Failed to apply AmdDalDmcubService and AmdDalServices::initialize patches (10.15)");
-        }
-        else if (currentKernelVersion() >= MACOS_14_4) {
-            const PenguinWizardry::MaskedLookupPatch patch{&kextRadeonX6000Framebuffer,
-                                                           kInitializeDmcubServices2Original1404,
-                                                           kInitializeDmcubServices2Patched1404, 1};
-            PANIC_COND(!patch.apply(patcher, slide, size), "X6000FB",
-                       "Failed to apply initializeDmcubServices ASIC patch (14.4+)");
-        }
-        else {
-            const PenguinWizardry::MaskedLookupPatch patch{
-                &kextRadeonX6000Framebuffer, kInitializeDmcubServices2Original, kInitializeDmcubServices2Patched, 1};
-            PANIC_COND(!patch.apply(patcher, slide, size), "X6000FB",
-                       "Failed to apply initializeDmcubServices ASIC patch");
-        }
-    }
+    const PenguinWizardry::MaskedLookupPatch dmcubFamilyPatch{
+        &kextRadeonX6000Framebuffer, kInitializeDmcubServices1Original, kInitializeDmcubServices1Patched, 1};
+    PANIC_COND(!dmcubFamilyPatch.apply(patcher, slide, size), "X6000FB",
+               "Failed to apply initializeDmcubServices family id patch");
+    const PenguinWizardry::MaskedLookupPatch dmcubAsicPatch{
+        &kextRadeonX6000Framebuffer, kInitializeDmcubServices2Original1404, kInitializeDmcubServices2Patched1404, 1};
+    PANIC_COND(!dmcubAsicPatch.apply(patcher, slide, size), "X6000FB",
+               "Failed to apply initializeDmcubServices ASIC patch (14.4+)");
 
     PANIC_COND(MachInfo::setKernelWriting(true, KernelPatcher::kernelWriteLock) != KERN_SUCCESS, "X6000FB",
                "Failed to enable kernel writing");
     orgAsicCapsTable->familyId = AMD_FAMILY_RAVEN;
-    orgAsicCapsTable->ddiCaps  = NRed::singleton().getAttributes().isRenoirE() ? ddiCapsRenoirE :
-                                 NRed::singleton().getAttributes().isRenoir()  ? ddiCapsRenoir :
-                                                                                 ddiCapsRaven;
+    orgAsicCapsTable->ddiCaps  = ddiCapsRenoir;
     orgAsicCapsTable->deviceId = NRed::singleton().getDeviceID();
     orgAsicCapsTable->revision = NRed::singleton().getDevRevision();
     orgAsicCapsTable->extRevision =
@@ -386,33 +283,16 @@ void X6000FB::processKext(KernelPatcher& patcher, size_t id, mach_vm_address_t s
         patcher.solveSymbol<void*>(id, "__ZN34AMDRadeonX6000_AmdRadeonController11createLinksEv", slide, size, true);
     PANIC_COND(orgCreateLinks == nullptr, "X6000FB", "Failed to solve createLinks");
 
-    if (currentKernelVersion() <= MACOS_10_15_X) {
-        PANIC_COND(!KernelPatcher::findAndReplaceWithMask(
-                       orgCreateControllerServices, PAGE_SIZE, kCreateControllerServicesOriginal1015,
-                       kCreateControllerServicesOriginalMask1015, kCreateControllerServicesPatched1015,
-                       kCreateControllerServicesPatchedMask1015, 1, 0),
-                   "X6000FB", "Failed to apply createControllerServices patch (10.15)");
-    }
-    else {
-        PANIC_COND(!KernelPatcher::findAndReplaceWithMask(
-                       orgCreateControllerServices, PAGE_SIZE, kCreateControllerServicesOriginal,
-                       kCreateControllerServicesOriginalMask, kCreateControllerServicesPatched,
-                       kCreateControllerServicesPatchedMask, 2, 0),
-                   "X6000FB", "Failed to apply createControllerServices patch");
-    }
+    PANIC_COND(!KernelPatcher::findAndReplaceWithMask(
+                   orgCreateControllerServices, PAGE_SIZE, kCreateControllerServicesOriginal,
+                   kCreateControllerServicesOriginalMask, kCreateControllerServicesPatched,
+                   kCreateControllerServicesPatchedMask, 2, 0),
+               "X6000FB", "Failed to apply createControllerServices patch");
 
-    if (currentKernelVersion() >= MACOS_12) {
-        PANIC_COND(!KernelPatcher::findAndReplaceWithMask(orgSetupCursors, PAGE_SIZE, kSetupCursorsOriginal12,
-                                                          kSetupCursorsOriginalMask12, kSetupCursorsPatched12,
-                                                          kSetupCursorsPatchedMask12, 1, 0),
-                   "X6000FB", "Failed to apply setupCursors patch (12.0+)");
-    }
-    else {
-        PANIC_COND(!KernelPatcher::findAndReplaceWithMask(orgSetupCursors, PAGE_SIZE, kSetupCursorsOriginal,
-                                                          kSetupCursorsOriginalMask, kSetupCursorsPatched,
-                                                          kSetupCursorsPatchedMask, 1, 0),
-                   "X6000FB", "Failed to apply setupCursors patch");
-    }
+    PANIC_COND(!KernelPatcher::findAndReplaceWithMask(orgSetupCursors, PAGE_SIZE, kSetupCursorsOriginal12,
+                                                      kSetupCursorsOriginalMask12, kSetupCursorsPatched12,
+                                                      kSetupCursorsPatchedMask12, 1, 0),
+               "X6000FB", "Failed to apply setupCursors patch (12.0+)");
 
     PANIC_COND(!KernelPatcher::findAndReplaceWithMask(orgCreateLinks, PAGE_SIZE, kCreateLinksOriginal,
                                                       kCreateLinksOriginalMask, kCreateLinksPatched,
@@ -470,57 +350,11 @@ IOReturn X6000FB::initialiseReservedVRAM(void* const self)
     CHECK(singleton().mapMemorySubRange(self, AmdReservedMemorySelector::Cursor4_2bpp, 0x1C0000, 0x40000, mapOptions));
     CHECK(
         singleton().mapMemorySubRange(self, AmdReservedMemorySelector::PPLIBReserved, 0x200000, 0x100000, mapOptions));
-    if (NRed::singleton().getAttributes().isRenoir()) {
-        CHECK(singleton().mapMemorySubRange(self, AmdReservedMemorySelector::DMCUBReserved, 0x300000, 0x100000,
-                                            mapOptions));
-        return singleton().mapMemorySubRange(self, AmdReservedMemorySelector::ReserveVRAM, 0, 0x400000, mapOptions);
-    }
-    return singleton().mapMemorySubRange(self, AmdReservedMemorySelector::ReserveVRAM, 0, 0x300000, mapOptions);
+    CHECK(singleton().mapMemorySubRange(self, AmdReservedMemorySelector::DMCUBReserved, 0x300000, 0x100000,
+                                        mapOptions));
+    return singleton().mapMemorySubRange(self, AmdReservedMemorySelector::ReserveVRAM, 0, 0x400000, mapOptions);
 #undef CHECK
 }
-
-static const AmdAsicBrandingTableEntry ravenBrandingTable[] = {
-    {0x15DD, 0x81, "Radeon RX", "Vega 11"}, {0x15DD, 0x82, "Radeon RX", "Vega 8"},
-    {0x15DD, 0x83, "Radeon RX", "Vega 8"},  {0x15DD, 0x84, "Radeon RX", "Vega 6"},
-    {0x15DD, 0x85, "Radeon RX", "Vega 3"},  {0x15DD, 0x86, "Radeon RX", "Vega 11"},
-    {0x15DD, 0x88, "Radeon RX", "Vega 8"},  {0x15DD, 0xC1, "Radeon RX", "Vega 11"},
-    {0x15DD, 0xC2, "Radeon RX", "Vega 8"},  {0x15DD, 0xC3, "Radeon RX", "Vega 10"},
-    {0x15DD, 0xC4, "Radeon RX", "Vega 8"},  {0x15DD, 0xC5, "Radeon RX", "Vega 3"},
-    {0x15DD, 0xC6, "Radeon RX", "Vega 11"}, {0x15DD, 0xC8, "Radeon RX", "Vega 8"},
-    {0x15DD, 0xC9, "Radeon RX", "Vega 11"}, {0x15DD, 0xCA, "Radeon RX", "Vega 8"},
-    {0x15DD, 0xCB, "Radeon RX", "Vega 3"},  {0x15DD, 0xCC, "Radeon RX", "Vega 6"},
-    {0x15DD, 0xCE, "Radeon RX", "Vega 3"},  {0x15DD, 0xCF, "Radeon RX", "Vega 3"},
-    {0x15DD, 0xD0, "Radeon RX", "Vega 10"}, {0x15DD, 0xD1, "Radeon RX", "Vega 8"},
-    {0x15DD, 0xD3, "Radeon RX", "Vega 11"}, {0x15DD, 0xD5, "Radeon RX", "Vega 8"},
-    {0x15DD, 0xD6, "Radeon RX", "Vega 11"}, {0x15DD, 0xD7, "Radeon RX", "Vega 8"},
-    {0x15DD, 0xD8, "Radeon RX", "Vega 3"},  {0x15DD, 0xD9, "Radeon RX", "Vega 6"},
-    {0x15DD, 0xE1, "Radeon RX", "Vega 3"},  {0x15DD, 0xE2, "Radeon RX", "Vega 3"},
-    {"Radeon RX", "Raven Graphics"},
-};
-
-static const AmdAsicBrandingTableEntry picassoBrandingTable[] = {
-    {0x15D8, 0x00, "Radeon RX", "Vega 8 WS"}, {0x15D8, 0x91, "Radeon RX", "Vega 3"},
-    {0x15D8, 0x92, "Radeon RX", "Vega 3"},    {0x15D8, 0x93, "Radeon RX", "Vega 1"},
-    {0x15D8, 0xA1, "Radeon RX", "Vega 10"},   {0x15D8, 0xA2, "Radeon RX", "Vega 8"},
-    {0x15D8, 0xA3, "Radeon RX", "Vega 6"},    {0x15D8, 0xA4, "Radeon RX", "Vega 3"},
-    {0x15D8, 0xB1, "Radeon RX", "Vega 10"},   {0x15D8, 0xB2, "Radeon RX", "Vega 8"},
-    {0x15D8, 0xB3, "Radeon RX", "Vega 6"},    {0x15D8, 0xB4, "Radeon RX", "Vega 3"},
-    {0x15D8, 0xC1, "Radeon RX", "Vega 10"},   {0x15D8, 0xC2, "Radeon RX", "Vega 8"},
-    {0x15D8, 0xC3, "Radeon RX", "Vega 6"},    {0x15D8, 0xC4, "Radeon RX", "Vega 3"},
-    {0x15D8, 0xC5, "Radeon RX", "Vega 3"},    {0x15D8, 0xC8, "Radeon RX", "Vega 11"},
-    {0x15D8, 0xC9, "Radeon RX", "Vega 8"},    {0x15D8, 0xCA, "Radeon RX", "Vega 11"},
-    {0x15D8, 0xCB, "Radeon RX", "Vega 8"},    {0x15D8, 0xCC, "Radeon RX", "Vega 3"},
-    {0x15D8, 0xCE, "Radeon RX", "Vega 3"},    {0x15D8, 0xCF, "Radeon RX", "Vega 3"},
-    {0x15D8, 0xD1, "Radeon RX", "Vega 10"},   {0x15D8, 0xD2, "Radeon RX", "Vega 8"},
-    {0x15D8, 0xD3, "Radeon RX", "Vega 6"},    {0x15D8, 0xD4, "Radeon RX", "Vega 3"},
-    {0x15D8, 0xD8, "Radeon RX", "Vega 11"},   {0x15D8, 0xD9, "Radeon RX", "Vega 8"},
-    {0x15D8, 0xDA, "Radeon RX", "Vega 11"},   {0x15D8, 0xDB, "Radeon RX", "Vega 8"},
-    {0x15D8, 0xDC, "Radeon RX", "Vega 3"},    {0x15D8, 0xDD, "Radeon RX", "Vega 3"},
-    {0x15D8, 0xDE, "Radeon RX", "Vega 3"},    {0x15D8, 0xDF, "Radeon RX", "Vega 3"},
-    {0x15D8, 0xE1, "Radeon RX", "Vega 11"},   {0x15D8, 0xE2, "Radeon RX", "Vega 9"},
-    {0x15D8, 0xE3, "Radeon RX", "Vega 3"},    {0x15D8, 0xE4, "Radeon RX", "Vega 3"},
-    {"Radeon RX", "Picasso Graphics"},
-};
 
 static const AmdAsicBrandingTableEntry renoirBrandingTable[] = {
     {0x1636, 0xD1, "Radeon Pro", "Graphics"},
@@ -528,61 +362,9 @@ static const AmdAsicBrandingTableEntry renoirBrandingTable[] = {
     {"Radeon RX", "Renoir Graphics"},
 };
 
-const AmdAsicBrandingTableEntry* X6000FB::getGpuBrandingNameListRaven(const void*) { return ravenBrandingTable; }
-
-const AmdAsicBrandingTableEntry* X6000FB::getGpuBrandingNameListPicasso(const void*) { return picassoBrandingTable; }
-
 const AmdAsicBrandingTableEntry* X6000FB::getGpuBrandingNameListRenoir(const void*) { return renoirBrandingTable; }
 
 IOReturn X6000FB::dummyIOReturnSuccess() { return kIOReturnSuccess; }
-
-IOReturn X6000FB::getTriageHardwareDataRV(void*, const UInt32 fbIndex, void* const triageData)
-{
-    auto& bufferPointer = getMember<char*>(triageData, 0x0);
-    auto& bufferSize    = getMember<UInt32>(triageData, 0x8);
-
-    if (bufferSize < 2) { return kIOReturnNoResources; }
-    if (fbIndex >= 4) { return kIOReturnSuccess; }
-
-    const auto odmOptcInputGlobalControl = NRed::singleton().readReg32(DCN_BASE_2 + 0x1ACA + (0x10 * fbIndex));
-    const auto otgMasterEn               = NRed::singleton().readReg32(DCN_BASE_2 + 0x1B5F + (0x80 * fbIndex));
-    const auto hubpClkControl            = NRed::singleton().readReg32(DCN_BASE_2 + 0x567 + (0xC4 * fbIndex));
-    const auto digBeEnControl            = NRed::singleton().readReg32(DCN_BASE_2 + 0x20B0 + (0x100 * fbIndex));
-
-    const auto chars = snprintf(bufferPointer, bufferSize, "%x %x %x %x", odmOptcInputGlobalControl, otgMasterEn,
-                                hubpClkControl, digBeEnControl);
-    if (chars < 0) { return kIOReturnError; }
-    const auto realChars = static_cast<UInt32>(chars) > bufferSize ? bufferSize : static_cast<UInt32>(chars);
-
-    bufferSize    -= realChars;
-    bufferPointer += realChars;
-
-    return kIOReturnSuccess;
-}
-
-IOReturn X6000FB::getTriageHardwareDataRN(void*, const UInt32 fbIndex, void* const triageData)
-{
-    auto& bufferPointer = getMember<char*>(triageData, 0x0);
-    auto& bufferSize    = getMember<UInt32>(triageData, 0x8);
-
-    if (bufferSize < 2) { return kIOReturnNoResources; }
-    if (fbIndex >= 4) { return kIOReturnSuccess; }
-
-    const auto odmOptcInputGlobalControl = NRed::singleton().readReg32(DCN_BASE_2 + 0x1ACA + (0x10 * fbIndex));
-    const auto otgMasterEn               = NRed::singleton().readReg32(DCN_BASE_2 + 0x1B5C + (0x80 * fbIndex));
-    const auto hubpClkControl            = NRed::singleton().readReg32(DCN_BASE_2 + 0x5F4 + (0xDC * fbIndex));
-    const auto digBeEnControl            = NRed::singleton().readReg32(DCN_BASE_2 + 0x20B0 + (0x100 * fbIndex));
-
-    const auto chars = snprintf(bufferPointer, bufferSize, "%x %x %x %x", odmOptcInputGlobalControl, otgMasterEn,
-                                hubpClkControl, digBeEnControl);
-    if (chars < 0) { return kIOReturnError; }
-    const auto realChars = static_cast<UInt32>(chars) > bufferSize ? bufferSize : static_cast<UInt32>(chars);
-
-    bufferSize    -= realChars;
-    bufferPointer += realChars;
-
-    return kIOReturnSuccess;
-}
 
 UInt32 X6000FB::wrapControllerPowerUp(void* const self)
 {

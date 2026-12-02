@@ -223,7 +223,6 @@ namespace
         }
     }
 
-
     // Fase 2 diagnostica: conteggio sempre attivo (pubblicato ai primi 16 e poi ogni 256);
     // con -NRedRejectTrace registra pid, nome, base e UUID della cache dei primi 32 rifiuti.
     bool rejectTrace{false};
@@ -880,7 +879,13 @@ namespace
             NRed::singleton().setProp32("NRedDRMVideoPatchCount", patchCount);
         }
 
+#ifdef NRED_TAHOE_ONLY
+        static constexpr auto targetManifest =
+            *VPF::ManifestData::find(VPF::FeatureId::Vcn2Decode, VPF::OsDarwin25, NRed::DeviceID);
+        const auto* decodeManifest = &targetManifest;
+#else
         const auto* decodeManifest = VPF::ManifestData::find(VPF::FeatureId::Vcn2Decode, mask, deviceID);
+#endif
         if (!decodeManifest) {
             stage(Stage::CodeMismatch, fairPlayPID);
             error(KERN_INVALID_ARGUMENT);

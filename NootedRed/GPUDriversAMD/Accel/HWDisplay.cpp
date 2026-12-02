@@ -8,8 +8,6 @@
 #include <Headers/kern_util.hpp>
 #include <mach/i386/vm_types.h>
 
-AMDHWDisplayState::Status::Constants AMDHWDisplayState::Status::constants;
-
 AMDRadeonX5000_AMDHWDisplay::Constants AMDRadeonX5000_AMDHWDisplay::constants;
 
 void AMDRadeonX5000_AMDHWDisplay::resolve(KernelPatcher& patcher, const size_t id, const mach_vm_address_t slide,

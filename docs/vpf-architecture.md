@@ -52,7 +52,6 @@ Video 单模块路径按 `vm_map` 串行化；启用协调器后使用协调器�
   最小 `applyValidatedPage()`，仍复用 `UserOpenGLResolver::resolvePage()`，不申请 MapGate。
 - `GLManifestData.hpp`：从夹具确定性生成参考页/块摘要和位置证据；运行时只做交叉核验，
   不把参考偏移当固定写入位置。
-- `KernelDisplayEvidence.hpp/.cpp`：记录 GFX9/X6000FB/DCN 只读证据；热路径只做原子计数。
 - `tools/dvpf/`、`tools/vpf/build_gl_evidence.py`、`tools/vpf/analyze_display_variants.py`：
   显示清单/基线/页计划/协调器/事务探针，挂载卷只读证据和有界语义审计。
 

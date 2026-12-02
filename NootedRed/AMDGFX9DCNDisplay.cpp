@@ -10,15 +10,11 @@
 #include <GPUDriversAMD/AddrLib.hpp>
 #include <GPUDriversAMD/FB/Attributes.hpp>
 #include <GPUDriversAMD/FB/FramebufferInfo.hpp>
-#include <GPUDriversAMD/Packet3.hpp>
 #include <Headers/kern_patcher.hpp>
 #include <Headers/kern_util.hpp>
-#include <IOKit/IOLib.h>
 #include <IOKit/IOReturn.h>
 #include <IOKit/graphics/IOFramebuffer.h>
 #include <IOKit/graphics/IOGraphicsTypes.h>
-#include <KernelDisplayEvidence.hpp>
-#include <PenguinWizardry/KernelVersion.hpp>
 #include <PenguinWizardry/RuntimeMC.hpp>
 #include <PenguinWizardry/RuntimeVFT.hpp>
 #include <libkern/OSTypes.h>
@@ -48,13 +44,6 @@ PWDefineAbstractRuntimeMCWithExpansion(AMDRadeonX5000_AMDGFX9DCNDisplay, Expansi
 
 #define TILING_CONFIG_SW_MODE(v)  ((v) & 31)
 #define TILING_CONFIG_DIM_TYPE(v) (((v) & 3) << 7)
-
-static UInt32 HUBPREQ_FLIP_CONTROL_FLIP_TYPE(bool v) { return static_cast<UInt32>(v) << 1; }
-static void   SET_HUBPREQ_FLIP_CONTROL_FLIP_TYPE(UInt32& target, bool v)
-{
-    target &= ~getBit<UInt32>(1);
-    target |= static_cast<UInt32>(v) << 1;
-}
 
 void AMDRadeonX5000_AMDGFX9DCNDisplay::initDCNRegOffs()
 { vft().getExpanded<void(AMDRadeonX5000_AMDGFX9DCNDisplay*)>(this, 0)(this); }
@@ -152,64 +141,12 @@ bool AMDRadeonX5000_AMDGFX9DCNDisplay::getDisplayInfo(AMDRadeonX5000_AMDHWDispla
     savedState.flipParam.dcn.surfaceFormat   = pixelFormat;
     savedState.flipParam.dcn.surfaceRotation = hwRotation;
     self->fillFlipTilingParameters(&savedState.flipParam, self->swizzleModes()[fbIndex]);
-    if (KernelDisplayEvidence::recordScanout(fbIndex, displayState.pixelInfo.bitsPerPixel,
-                                             displayState.pixelInfo.bitsPerComponent, hwPixelFormat,
-                                             self->swizzleModes()[fbIndex], static_cast<UInt32>(hwRotation)))
-    {
-        KernelDisplayEvidence::publish();
-    }
-
     return true;
-}
-
-UInt64 AMDRadeonX5000_AMDGFX9DCNDisplay::getCurrentDisplayOffset(AMDRadeonX5000_AMDHWDisplay* const _self,
-                                                                 const UInt32                       fbIndex)
-{
-    const auto  self      = static_cast<AMDRadeonX5000_AMDGFX9DCNDisplay*>(_self);
-    auto&       expansion = self->getExpansion();
-    const auto& regOffs   = expansion.regOffs[fbIndex];
-    assert(regOffs.isValid);
-
-    return static_cast<UInt64>(self->getHWRegisters()->read(regOffs.hubpreqPrimarySurfaceAddressHigh)) << 32
-           | self->getHWRegisters()->read(regOffs.hubpreqPrimarySurfaceAddress);
-}
-
-void AMDRadeonX5000_AMDGFX9DCNDisplay::setCurrentDisplayOffset(AMDRadeonX5000_AMDHWDisplay* const _self,
-                                                               const UInt32 fbIndex, const UInt64 value)
-{
-    const auto  self      = static_cast<AMDRadeonX5000_AMDGFX9DCNDisplay*>(_self);
-    auto&       expansion = self->getExpansion();
-    const auto& regOffs   = expansion.regOffs[fbIndex];
-    assert(regOffs.isValid);
-    assert(expansion.regShiftsMasks.isValid);
-    self->setFlipControlRegister(self, fbIndex, AMDSwapInterval::Immediate);
-    self->getHWRegisters()->write(regOffs.hubpreqPrimarySurfaceAddressHigh,
-                                  (value >> 32) & expansion.regShiftsMasks.primarySurfaceHi);
-    self->getHWRegisters()->write(regOffs.hubpreqPrimarySurfaceAddress, value & 0xFFFFFFFF);
-    expansion.lastSubmitFlipOffset[fbIndex] = value;
-    UInt32 waits                   = 0;
-    while (self->isFlipPending(self, fbIndex)) {
-        ++waits;
-        IODelay(100);
-    }
-    if (KernelDisplayEvidence::recordFlipWait(fbIndex, waits)) { KernelDisplayEvidence::publish(); }
 }
 
 UInt32 AMDRadeonX5000_AMDGFX9DCNDisplay::writeWaitForVLine(AMDRadeonX5000_AMDHWDisplay*, UInt32* const, const UInt32,
                                                            SInt32&, SInt32&, const bool, const bool)
 { PANIC("AMDGFX9DCNDisplay", "%s should not be called!", __func__); }
-
-void AMDRadeonX5000_AMDGFX9DCNDisplay::setFlipControlRegister(AMDRadeonX5000_AMDHWDisplay* const _self,
-                                                              const UInt32 fbIndex, const AMDSwapInterval swapInterval)
-{
-    const auto  self      = static_cast<AMDRadeonX5000_AMDGFX9DCNDisplay*>(_self);
-    auto&       expansion = self->getExpansion();
-    const auto& regOffs   = expansion.regOffs[fbIndex];
-    assert(regOffs.isValid);
-    auto& savedState = expansion.savedState[fbIndex];
-    SET_HUBPREQ_FLIP_CONTROL_FLIP_TYPE(savedState.hubpreqflipControl, swapInterval == AMDSwapInterval::Immediate);
-    self->getHWRegisters()->write(regOffs.hubpreqFlipControl, savedState.hubpreqflipControl);
-}
 
 bool AMDRadeonX5000_AMDGFX9DCNDisplay::init(AMDRadeonX5000_AMDHWDisplay* const _self, void* const hwInterface,
                                             void* const fbParams)
@@ -377,13 +314,6 @@ bool AMDRadeonX5000_AMDGFX9DCNDisplay::writeFlipParameters(
 
     if (flip != nullptr) { flip->flipParam = newFlipParam; }
     if (savedFlip != nullptr) { savedFlip->flipParam = newFlipParam; }
-    if (KernelDisplayEvidence::recordFlipParameters(fbIndex, static_cast<UInt32>(newFlipParam.dcn.surfaceFormat),
-                                                    newFlipParam.dcn.surfacePitch,
-                                                    static_cast<UInt32>(newFlipParam.dcn.surfaceRotation)))
-    {
-        KernelDisplayEvidence::publish();
-    }
-
     return true;
 }
 
@@ -410,44 +340,6 @@ void AMDRadeonX5000_AMDGFX9DCNDisplay::getDisplayModeViewportSpecificInfo(AMDRad
     }
 }
 
-UInt32 AMDRadeonX5000_AMDGFX9DCNDisplay::writeFlipControlRegisters(AMDRadeonX5000_AMDHWDisplay* const _self,
-                                                                   const UInt32 fbIndex, UInt32* const buffer,
-                                                                   const AMDSwapInterval         swapInterval,
-                                                                   const UInt64                  offsetLeft,
-                                                                   [[maybe_unused]] const UInt64 offsetRight)
-{
-    const auto self = static_cast<AMDRadeonX5000_AMDGFX9DCNDisplay*>(_self);
-    assert(offsetRight == 0);
-
-    UInt32 displays[MAX_SUPPORTED_DISPLAYS];
-    displays[0]             = fbIndex;
-    const auto displayCount = self->getMirroredDisplays(fbIndex, &displays[1]) + 1;
-    assert(displayCount <= MAX_SUPPORTED_DISPLAYS_RV);
-    const auto& expansion      = self->getExpansion();
-    const auto  flipControl    = HUBPREQ_FLIP_CONTROL_FLIP_TYPE(swapInterval == AMDSwapInterval::Immediate);
-    UInt32      dwordCount     = 0;
-    const auto& regShiftsMasks = expansion.regShiftsMasks;
-    assert(regShiftsMasks.isValid);
-    for (UInt32 i = 0; i < displayCount; ++i) {
-        const auto  displayIndex = displays[i];
-        const auto& regOffs      = expansion.regOffs[displayIndex];
-        assert(regOffs.isValid);
-        const auto& savedState  = expansion.savedState[displayIndex];
-        dwordCount             += write1RegWritePacket(&buffer[dwordCount], regOffs.hubpreqFlipControl, flipControl);
-        dwordCount +=
-            write1RegWritePacket(&buffer[dwordCount], regOffs.hubpSurfaceConfig, savedState.hubpSurfaceConfig);
-        dwordCount += write1RegWritePacket(&buffer[dwordCount], regOffs.hubpretControl, savedState.hubpControl);
-        dwordCount += write1RegWritePacket(&buffer[dwordCount], regOffs.hubpAddrConfig, savedState.hubpAddrConfig);
-        dwordCount += write1RegWritePacket(&buffer[dwordCount], regOffs.hubpTilingConfig, savedState.hubpTilingConfig);
-        dwordCount += write1RegWritePacket(&buffer[dwordCount], regOffs.hubpreqPrimarySurfaceAddressHigh,
-                                           (offsetLeft >> 32) & regShiftsMasks.primarySurfaceHi);
-        dwordCount +=
-            write1RegWritePacket(&buffer[dwordCount], regOffs.hubpreqPrimarySurfaceAddress, offsetLeft & 0xFFFFFFFF);
-    }
-
-    return dwordCount;
-}
-
 bool AMDRadeonX5000_AMDGFX9DCNDisplay::isDisplayControlEnabled(AMDRadeonX5000_AMDHWDisplay* const _self,
                                                                const UInt32                       fbIndex)
 {
@@ -471,26 +363,9 @@ bool AMDRadeonX5000_AMDGFX9DCNDisplay::isDisplayInterlaceEnabled(AMDRadeonX5000_
     return (self->getHWRegisters()->read(regOffs.otgInterlaceControl) & regShiftsMasks.otgInterlaceEnable) != 0;
 }
 
-bool AMDRadeonX5000_AMDGFX9DCNDisplay::isFlipPending(AMDRadeonX5000_AMDHWDisplay* const _self, const UInt32 fbIndex)
-{
-    const auto  self      = static_cast<AMDRadeonX5000_AMDGFX9DCNDisplay*>(_self);
-    const auto& expansion = self->getExpansion();
-    const auto& regOffs   = expansion.regOffs[fbIndex];
-    assert(regOffs.isValid);
-
-    const UInt64 earliestInUse =
-        self->getHWRegisters()->read(regOffs.hubpreqSurfaceEarliestInuse)
-        | static_cast<UInt64>(self->getHWRegisters()->read(regOffs.hubpreqSurfaceEarliestInuseHigh)) << 32;
-
-    return earliestInUse != expansion.lastSubmitFlipOffset[fbIndex];
-}
-
 // No, no, there's no DCN1 option.
 AMDFlipOption AMDRadeonX5000_AMDGFX9DCNDisplay::getFlipOption(AMDRadeonX5000_AMDHWDisplay*)
 { return AMDFlipOption::DCN2; }
-
-UInt32 AMDRadeonX5000_AMDGFX9DCNDisplay::getNumberOfSupportedDisplays(AMDRadeonX5000_AMDHWDisplay*)
-{ return MAX_SUPPORTED_DISPLAYS_RV; }
 
 void AMDRadeonX5000_AMDGFX9DCNDisplay::populateVFT(VFT& vft)
 {
@@ -509,17 +384,7 @@ void AMDRadeonX5000_AMDGFX9DCNDisplay::populateVFT(VFT& vft)
     constants.vftGetDisplayModeViewportSpecificInfo(vftInner) = getDisplayModeViewportSpecificInfo;
     constants.vftIsDisplayControlEnabled(vftInner)            = isDisplayControlEnabled;
     constants.vftIsDisplayInterlaceEnabled(vftInner)          = isDisplayInterlaceEnabled;
-    if (currentKernelVersion() >= MACOS_11) { constants.vftGetFlipOption(vftInner) = getFlipOption; }
-
-    if (currentKernelVersion() >= MACOS_13) { return; }
-    constants.vftGetCurrentDisplayOffset(vftInner)   = getCurrentDisplayOffset;
-    constants.vftSetCurrentDisplayOffset(vftInner)   = setCurrentDisplayOffset;
-    constants.vftSetFlipControlRegister(vftInner)    = setFlipControlRegister;
-    constants.vftWriteFlipControlRegisters(vftInner) = writeFlipControlRegisters;
-    constants.vftIsFlipPending(vftInner)             = isFlipPending;
-
-    if (currentKernelVersion() >= MACOS_10_15) { return; }
-    constants.vftGetNumberOfSupportedDisplays(vftInner) = getNumberOfSupportedDisplays;
+    constants.vftGetFlipOption(vftInner) = getFlipOption;
 }
 
 void AMDRadeonX5000_AMDGFX9DCNDisplay::registerMC(const char* const kext, KernelPatcher& patcher, const size_t id,

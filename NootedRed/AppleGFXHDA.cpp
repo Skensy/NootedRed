@@ -12,7 +12,6 @@
 #include <libkern/OSTypes.h>
 
 static constexpr UInt32 AMDVendorID        = 0x1002;
-static constexpr UInt32 RavenHDMIDeviceID  = 0x15DE;
 static constexpr UInt32 RenoirHDMIDeviceID = 0x1637;
 
 static AppleGFXHDA moduleInstance;
@@ -48,8 +47,8 @@ IOService* AppleGFXHDA::wrapProbe(IOService* that, IOService* provider, SInt32* 
 
     const auto vendorID = WIOKit::readPCIConfigValue(dev, WIOKit::kIOPCIConfigVendorID);
     const auto deviceID = WIOKit::readPCIConfigValue(dev, WIOKit::kIOPCIConfigDeviceID);
-    if (vendorID != AMDVendorID || (deviceID != RavenHDMIDeviceID && deviceID != RenoirHDMIDeviceID)) {
-        DBGLOG("GFXHDA", "Device is not Raven or Renoir, calling org.");
+    if (vendorID != AMDVendorID || deviceID != RenoirHDMIDeviceID) {
+        DBGLOG("GFXHDA", "Device is not Renoir, calling org.");
         return FunctionCast(wrapProbe, singleton().orgProbe)(that, provider, score);
     }
 
@@ -83,7 +82,7 @@ IOService* AppleGFXHDA::wrapProbe(IOService* that, IOService* provider, SInt32* 
     char hdaGfxBytes[] = "onboard-1";
     dev->setProperty("hda-gfx", hdaGfxBytes, sizeof(hdaGfxBytes));
 
-    DBGLOG("GFXHDA", "Initialised Raven or Renoir device.");
+    DBGLOG("GFXHDA", "Initialised Renoir device.");
 
     return that;
 }
@@ -92,7 +91,7 @@ void* AppleGFXHDA::wrapCreateAppleHDAFunctionGroup(void* devId)
 {
     const auto vendorID = getMember<UInt16>(devId, 0x2);
     const auto deviceID = getMember<UInt32>(devId, 0x8);
-    if (vendorID == AMDVendorID && (deviceID == RavenHDMIDeviceID || deviceID == RenoirHDMIDeviceID)) {
+    if (vendorID == AMDVendorID && deviceID == RenoirHDMIDeviceID) {
         return singleton().orgFunctionGroupTahiti->alloc();
     }
     return FunctionCast(wrapCreateAppleHDAFunctionGroup, singleton().orgCreateAppleHDAFunctionGroup)(devId);
@@ -102,7 +101,7 @@ void* AppleGFXHDA::wrapCreateAppleHDAWidget(void* devId)
 {
     auto vendorID = getMember<UInt16>(devId, 0x2);
     auto deviceID = getMember<UInt32>(devId, 0x8);
-    if (vendorID == AMDVendorID && (deviceID == RavenHDMIDeviceID || deviceID == RenoirHDMIDeviceID)) {
+    if (vendorID == AMDVendorID && deviceID == RenoirHDMIDeviceID) {
         return singleton().orgWidget1002AAA0->alloc();
     }
     return FunctionCast(wrapCreateAppleHDAFunctionGroup, singleton().orgCreateAppleHDAFunctionGroup)(devId);

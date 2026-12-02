@@ -21,6 +21,11 @@ namespace UserVP9DecodeResolver
 
     constexpr UInt32 maxCount(UInt32 first, UInt32 second) { return first > second ? first : second; }
 
+#ifdef NRED_TAHOE_ONLY
+    static constexpr UInt32 MaxSites     = PatchCount;
+    static constexpr UInt32 MaxImages    = ImageCount;
+    static constexpr UInt32 MaxFunctions = FunctionCount;
+#else
     static constexpr UInt32 MaxSites = maxCount(PatchCount, maxCount(
         sizeof(UserVP9DecodeSequoiaData::Patches) / sizeof(Patches[0]),
         sizeof(UserVP9DecodeSonomaData::Patches) / sizeof(Patches[0])));
@@ -30,6 +35,7 @@ namespace UserVP9DecodeResolver
     static constexpr UInt32 MaxFunctions = maxCount(FunctionCount, maxCount(
         sizeof(UserVP9DecodeSequoiaData::ResolverFunctions) / sizeof(ResolverFunctions[0]),
         sizeof(UserVP9DecodeSonomaData::ResolverFunctions) / sizeof(ResolverFunctions[0])));
+#endif
     static_assert(MaxSites <= 32);
     static_assert(UserVP9DecodeSequoiaData::MaxPatchSize <= MaxPatchSize);
     static_assert(UserVP9DecodeSonomaData::MaxPatchSize <= MaxPatchSize);
@@ -81,6 +87,7 @@ namespace UserVP9DecodeResolver
     {
         plan.count = 0;
         switch (major) {
+#ifndef NRED_TAHOE_ONLY
             case 23: {
                 namespace Data = UserVP9DecodeSonomaData;
                 return resolveSet(input, base, plan, Data::ResolverImages, Data::ResolverFunctions, Data::Patches,
@@ -91,6 +98,7 @@ namespace UserVP9DecodeResolver
                 return resolveSet(input, base, plan, Data::ResolverImages, Data::ResolverFunctions, Data::Patches,
                                   Data::ResolverLocations, Data::SectionTargets, Data::ABISlots);
             }
+#endif
             case 25:
                 return resolveSet(input, base, plan, ResolverImages, ResolverFunctions, Patches, ResolverLocations,
                                   SectionTargets, ABISlots);

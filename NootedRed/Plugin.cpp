@@ -22,7 +22,7 @@ PluginConfiguration ADDPR(config){
     1,
     &bootargBeta,
     1,
-    KernelVersion::Catalina,
+    KernelVersion::Tahoe,
     KernelVersion::Tahoe,
     []() { NRed::singleton().init(); },
 };

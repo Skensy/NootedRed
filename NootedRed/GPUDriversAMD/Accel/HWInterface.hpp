@@ -6,47 +6,22 @@
 #pragma once
 #include <GPUDriversAMD/Accel/HWAlignManager.hpp>
 #include <GPUDriversAMD/Accel/HWMemory.hpp>
-#include <PenguinWizardry/KernelVersion.hpp>
 #include <PenguinWizardry/ObjectField.hpp>
 
 class AMDRadeonX5000_AMDHWInterface
 {
     struct Constants
     {
-        ObjectField<void* (*)(AMDRadeonX5000_AMDHWInterface*)>                             vtGetHWInfo;
-        ObjectField<AMDRadeonX5000_AMDHWAlignManager* (*)(AMDRadeonX5000_AMDHWInterface*)> vtGetHWAlignManager;
-        ObjectField<AMDRadeonX5000_AMDHWMemory* (*)(AMDRadeonX5000_AMDHWInterface*)>       vtGetHWMemory;
-        ObjectField<UInt32>                                                                hwInfoAddrConfig;
-
-        Constants()
-        {
-            if (currentKernelVersion() >= MACOS_11) {
-                this->vtGetHWInfo         = 0x1C0;
-                this->vtGetHWAlignManager = 0x300;
-                this->vtGetHWMemory       = 0x2D8;
-                this->hwInfoAddrConfig    = 0xA0;
-            }
-            else if (currentKernelVersion() <= MACOS_10_14_X) {
-                this->vtGetHWInfo         = 0x1B0;
-                this->vtGetHWAlignManager = 0x2D8;
-                this->vtGetHWMemory       = 0x2B8;
-                this->hwInfoAddrConfig    = 0x48;
-            }
-            else {
-                this->vtGetHWInfo         = 0x1A8;
-                this->vtGetHWAlignManager = 0x2F8;
-                this->vtGetHWMemory       = 0x2D8;
-                this->hwInfoAddrConfig    = 0x68;
-            }
-        }
+        static constexpr ObjectField<void* (*)(AMDRadeonX5000_AMDHWInterface*)> vtGetHWInfo{0x1C0};
+        static constexpr ObjectField<AMDRadeonX5000_AMDHWAlignManager* (*)(AMDRadeonX5000_AMDHWInterface*)> vtGetHWAlignManager{0x300};
+        static constexpr ObjectField<AMDRadeonX5000_AMDHWMemory* (*)(AMDRadeonX5000_AMDHWInterface*)> vtGetHWMemory{0x2D8};
+        static constexpr ObjectField<UInt32> hwInfoAddrConfig{0xA0};
     };
 
-    static Constants constants;
-
 public:
-    auto getHWInfo() { return constants.vtGetHWInfo(getMember<void*>(this, 0))(this); }
-    auto getHWMemory() { return constants.vtGetHWMemory(getMember<void*>(this, 0))(this); }
-    auto getHWAlignManager() { return constants.vtGetHWAlignManager(getMember<void*>(this, 0))(this); }
+    auto getHWInfo() { return Constants::vtGetHWInfo(getMember<void*>(this, 0))(this); }
+    auto getHWMemory() { return Constants::vtGetHWMemory(getMember<void*>(this, 0))(this); }
+    auto getHWAlignManager() { return Constants::vtGetHWAlignManager(getMember<void*>(this, 0))(this); }
 
-    auto getAddrConfig() { return constants.hwInfoAddrConfig(this->getHWInfo()); }
+    auto getAddrConfig() { return Constants::hwInfoAddrConfig(this->getHWInfo()); }
 };

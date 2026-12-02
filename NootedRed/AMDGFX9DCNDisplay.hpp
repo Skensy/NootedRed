@@ -18,11 +18,7 @@ class AMDRadeonX5000_AMDGFX9DCNDisplay : public AMDRadeonX5000_AMDHWDisplay
     static void   restoreRegisters(AMDRadeonX5000_AMDHWDisplay* _self);
     static bool   getDisplayInfo(AMDRadeonX5000_AMDHWDisplay* _self, UInt32 fbIndex, bool isCRTEnabled,
                                  bool ignoreCRTOffsetCheck, IOFramebuffer* fb, FramebufferInfo* framebufferInfo);
-    static UInt64 getCurrentDisplayOffset(AMDRadeonX5000_AMDHWDisplay* _self, UInt32 fbIndex);
-    static void   setCurrentDisplayOffset(AMDRadeonX5000_AMDHWDisplay* _self, UInt32 fbIndex, UInt64 value);
     static UInt32 writeWaitForVLine(AMDRadeonX5000_AMDHWDisplay* _self, UInt32*, UInt32, SInt32&, SInt32&, bool, bool);
-    static void   setFlipControlRegister(AMDRadeonX5000_AMDHWDisplay* _self, UInt32 fbIndex,
-                                         AMDSwapInterval swapInterval);
     static bool   init(AMDRadeonX5000_AMDHWDisplay* _self, void* hwInterface, void* fbParams);
     static ATIPixelMode getPixelMode(AMDRadeonX5000_AMDHWDisplay* _self, CRTHWDepth depth, CRTHWFormat format);
     static ATIFormat    getPixelFormat(AMDRadeonX5000_AMDHWDisplay* _self, ATIPixelMode pixelMode);
@@ -33,13 +29,9 @@ class AMDRadeonX5000_AMDGFX9DCNDisplay : public AMDRadeonX5000_AMDHWDisplay
                                             UInt32 pixelBytes, AMDHWRotationAngle* hwRotate, AMDPipeFlip* pSavedFlip);
     static void         getDisplayModeViewportSpecificInfo(AMDRadeonX5000_AMDHWDisplay* _self, UInt32 fbIndex,
                                                            UInt32* viewportYStart, UInt32* viewportHeight);
-    static UInt32       writeFlipControlRegisters(AMDRadeonX5000_AMDHWDisplay* _self, UInt32 fbIndex, UInt32* buffer,
-                                                  AMDSwapInterval swapInterval, UInt64 offsetLeft, UInt64 offsetRight);
     static bool         isDisplayControlEnabled(AMDRadeonX5000_AMDHWDisplay* _self, UInt32 fbIndex);
     static bool         isDisplayInterlaceEnabled(AMDRadeonX5000_AMDHWDisplay* _self, UInt32 fbIndex);
-    static bool         isFlipPending(AMDRadeonX5000_AMDHWDisplay* _self, UInt32 fbIndex);
     static AMDFlipOption getFlipOption(AMDRadeonX5000_AMDHWDisplay*);
-    static UInt32        getNumberOfSupportedDisplays(AMDRadeonX5000_AMDHWDisplay*);
 
     struct AMDDCNDisplayRegisterOffsets
     {
@@ -91,7 +83,6 @@ protected:
         AMDDCNDisplayRegisterOffsets     regOffs[MAX_SUPPORTED_DISPLAYS_RV];
         AMDDCNDisplayRegisterShiftsMasks regShiftsMasks;
         AMDDCNDisplaySavedState          savedState[MAX_SUPPORTED_DISPLAYS_RV];
-        UInt64                           lastSubmitFlipOffset[MAX_SUPPORTED_DISPLAYS_RV];
     };
 
     PWDeclareAbstractRuntimeMCWithExpansion(AMDRadeonX5000_AMDGFX9DCNDisplay, Expansion)

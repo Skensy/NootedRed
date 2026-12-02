@@ -38,7 +38,14 @@ namespace PenguinWizardry
 
 }    // namespace PenguinWizardry
 
+#ifdef NRED_TAHOE_ONLY
+// This build only loads on Tahoe (see `Plugin.cpp`), so the major version is a compile-time constant.
+inline PenguinWizardry::KernelVersion currentKernelVersion()
+{ return PenguinWizardry::KernelVersion{25, static_cast<UInt32>(version_minor)}; }
+#else
+// Mocked by the host-side checks in `tools/`.
 const PenguinWizardry::KernelVersion& currentKernelVersion();
+#endif
 
 static constexpr const PenguinWizardry::KernelVersion MACOS_10_4(8, 0);      // macOS Tiger 10.4
 static constexpr const PenguinWizardry::KernelVersion MACOS_10_4_X(8);       // macOS Tiger 10.4.x

@@ -276,10 +276,22 @@ void UserOpenGL::init(KernelPatcher&)
 {
     if ((UserPatchCoordinator::requestedDisplayGroups() & VPF::OpenGLDisplayGroups) == 0) { return; }
     manifests[0] = manifests[1] = nullptr;
+#ifdef NRED_TAHOE_ONLY
+    // Copie risolte in compilazione: le tabelle degli altri sistemi e delle altre GPU non entrano nel binario.
+    static constexpr auto targetDevice = *UserOpenGLData::findDevice(25, NRed::DeviceID);
+    static constexpr VPF::DisplayManifest targetManifests[] = {
+        *VPF::DisplayManifestData::findOpenGL(25, NRed::DeviceID, 0),
+        *VPF::DisplayManifestData::findOpenGL(25, NRed::DeviceID, 1),
+    };
+    device       = &targetDevice;
+    manifests[0] = &targetManifests[0];
+    manifests[1] = &targetManifests[1];
+#else
     device = UserOpenGLData::findDevice(currentKernelVersion().major(), NRed::singleton().getDeviceID());
     if (!device) { return; }
     manifests[0] = VPF::DisplayManifestData::findOpenGL(device->major, device->deviceID, 0);
     manifests[1] = VPF::DisplayManifestData::findOpenGL(device->major, device->deviceID, 1);
+#endif
     reportCall =
         thread_call_allocate_with_options(publish, nullptr, THREAD_CALL_PRIORITY_KERNEL, THREAD_CALL_OPTIONS_ONCE);
     if (!reportCall) {

@@ -50,7 +50,16 @@ namespace VPF
         workspace.evidenceVerified = false;
         if (!UserOpenGLResolver::resolvePage(device, bytes, fileOffset, kind, workspace.resolved)) { return false; }
         if (!adaptOpenGLPage(workspace.plan, manifest, device, workspace.resolved, context)) { return false; }
+#ifdef NRED_TAHOE_ONLY
+        static constexpr GLManifestData::PageEvidence targetEvidence[] = {
+            *GLManifestData::find(25, 0x1636, 0),
+            *GLManifestData::find(25, 0x1636, 1),
+        };
+        const auto* evidence =
+            device.major == 25 && device.deviceID == 0x1636 && kind < 2 ? &targetEvidence[kind] : nullptr;
+#else
         const auto* evidence = GLManifestData::find(device.major, device.deviceID, kind);
+#endif
         if (evidence == nullptr || evidence->page == nullptr || evidence->original == nullptr
             || evidence->patched == nullptr || evidence->blockSize != workspace.resolved.size
             || evidence->functionIndex != kind || evidence->instructionOffset != manifest.pageSites[0].instructionOffset
