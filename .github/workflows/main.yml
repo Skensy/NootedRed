@@ -12,7 +12,8 @@ on:
 jobs:
   build:
     name: Build
-    runs-on: macos-latest
+    # The Metal guard tests execute x86_64 instructions in the host Python process.
+    runs-on: macos-26-intel
     permissions:
       contents: write
       discussions: write
@@ -20,6 +21,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: "recursive"
+          fetch-depth: 0
       - name: Test shared-cache coordinator
         run: |
           python3 tools/test_patch_profiles.py
@@ -36,6 +38,12 @@ jobs:
           python3 tools/test_fvrc_video.py
           python3 tools/test_fvrc_video.py --sequoia
           python3 tools/test_fvrc_video.py --sonoma
+      - name: Test display and video patch plans
+        run: |
+          python3 tools/test_vpf_display_semantic_variants.py
+          python3 tools/test_vpf_baseline.py
+          python3 tools/test_vpf_video_equivalence.py
+          python3 tools/test_vpf_lifecycle.py
       - name: Test VP9
         run: |
           python3 tools/test_vp9_parser.py
@@ -45,20 +53,26 @@ jobs:
           python3 tools/test_vp9_probe.py --offline
           python3 tools/test_vp9_compare.py
           python3 tools/test_vcn_native_load.py
+          python3 tools/test_vcn_engine_bridge.py
           python3 tools/test_phase_timing.py
           python3 tools/test_vcn_power_trace.py
-      - name: Test EC backlight service
+      - name: Test Renoir hardware callbacks and Metal submit guard
         run: |
-          python3 tools/test_ec_backlight_service.py
-          python3 tools/test_ec_backlight_service.py --thread-sanitizer
+          python3 tools/test_hardware_callbacks.py -v
+          python3 tools/test_submit_guard_safety.py
       - run: xcodebuild -configuration Debug -arch x86_64 build
       - run: xcodebuild -configuration Research\ Release -arch x86_64 build
       - run: xcodebuild -configuration Release -arch x86_64 build
-      - name: Check IOKit class symbols
+      - name: Package and verify final Xcode products
+        run: python3 tools/package_kext.py build/Debug "build/Research Release" build/Release
+      - name: Check kext configuration and dependencies
         run: |
-          python3 tools/test_ec_backlight_binary.py build/Debug/NootedRed.kext
-          python3 tools/test_ec_backlight_binary.py 'build/Research Release/NootedRed.kext'
-          python3 tools/test_ec_backlight_binary.py build/Release/NootedRed.kext
+          for config in Debug "Research Release" Release; do
+            kext="build/$config/NootedRed.kext"
+            xcrun lipo "$kext/Contents/MacOS/NootedRed" -verify_arch x86_64
+            python3 tools/test_fix_package.py "$kext"
+            python3 tools/test_vcn_package_dependencies.py "$kext/Contents/Info.plist"
+          done
       - name: Upload to Artifacts
         uses: actions/upload-artifact@v7
         with:

@@ -16,7 +16,7 @@ La revisione 10 calcola la finestra di 4 KiB dalla fine dichiarata di ciascuno s
 | 64 buffer | 6,89 µs | 0,46 µs |
 | 128 buffer | 25,11 µs | 0,94 µs |
 
-Sono mediane per batch misurate sul payload in spazio utente. Per valutare gli FPS o la latenza dell’interfaccia occorre ripetere la stessa scena dopo l’avvio della nuova build.
+Sono mediane per batch misurate sul payload in spazio utente. Nella stessa serie, i batch da uno e quattro buffer passano rispettivamente da 14,6 a 15,3 ns e da 74,5 a 78,3 ns. Per valutare gli FPS o la latenza dell’interfaccia occorre ripetere la stessa scena dopo l’avvio della nuova build.
 
 ### Misure storiche delle revisioni 8 e 9
 
@@ -78,6 +78,8 @@ Da togliere comunque, perché il kext non li legge: `-NRedVP9 -NRedVP9Probe -NRe
 `-NRedVideoFix`).
 
 ## Installazione e ripristino
+
+Per ottenere lo ZIP Release con lo stesso kext prodotto da Xcode, eseguire `python3 tools/package_kext.py build/Release` dopo la compilazione. Lo script estrae l’archivio e verifica i file e la firma del prodotto firmato.
 
 1. Salvare una copia di `EFI/OC/Kexts/NootedRed.kext`.
 2. Sostituirla con il kext di questo ramo e riavviare.
