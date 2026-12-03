@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <map>
+#include <mutex>
 #include <set>
 #include <string>
 using UInt32 = uint32_t;
@@ -11,7 +12,30 @@ using OSReturn = int32_t;
 CAPABILITIES
 constexpr OSReturn kOSReturnSuccess = 0;
 constexpr OSReturn kOSKextReturnDeferred = static_cast<int32_t>(0xdc008025U);
-struct IOService { virtual ~IOService() = default; };
+using IOLock = std::mutex;
+static IOLock* IOLockAlloc() { static IOLock value; return &value; }
+static void IOLockLock(IOLock* lock) { lock->lock(); }
+static void IOLockUnlock(IOLock* lock) { lock->unlock(); }
+static IOLock* vp9PublicationLock = nullptr;
+struct FakeIterator;
+struct IOService {
+    virtual ~IOService() = default;
+    IOService* provider=nullptr;
+    IOService* getProvider() const { return provider; }
+    static int* serviceMatching(const char*) { static int key;return &key; }
+    static FakeIterator* getMatchingServices(int*);
+};
+static IOService* matchedService=nullptr;
+struct FakeIterator {
+    IOService* next;
+    IOService* getNextObject() { auto* object=next;next=nullptr;return object; }
+    void release() { delete this; }
+};
+FakeIterator* IOService::getMatchingServices(int*) {
+    return matchedService ? new FakeIterator{matchedService} : nullptr;
+}
+#define OSSafeReleaseNULL(x) ((x)=nullptr)
+
 struct IOPCIDevice : IOService { unsigned vendor = 0x1002, device = 0x1638; };
 #define OSDynamicCast(T, p) dynamic_cast<T*>(p)
 #define SYSLOG(...) ((void)0)
@@ -36,19 +60,20 @@ const PenguinWizardry::KernelVersion& currentKernelVersion() { static std::optio
 bool requested = false;
 bool has5000 = false, has6000 = false, hooks = false, engineAllocated = false;
 bool loadAttempted = false, loadCompleted = false;
-bool vp9BackendReady = false;
+bool vp9BackendReady=false,vp9Published=false,vp9Stopped=false,vp9CleanupPending=false;
 mach_vm_address_t acceleratorStartOriginal = 0;
 
-namespace VCN { bool ready(); void init(); }
+namespace VCN { bool ready(); void init(); bool setVP9Ready(bool); }
 static std::set<std::string> bootArgs;
 static bool checkKernelArgument(const char* name) { return bootArgs.contains(name); }
 #include <VP9Probe.hpp>
 // Sink finto: registra le chiavi VP9 scritte sull'acceleratore.
 static std::map<std::string, std::string> vp9Keys;
+static bool failProfiles=false;
 struct VP9ServiceSink {
     IOService* service;
     bool string(const char* k, const char* v) { assert(service); vp9Keys[k] = v; return true; }
-    bool profiles(const char* k, const char*, const UInt32*, size_t) { vp9Keys[k] = "dict"; return true; }
+    bool profiles(const char* k, const char*, const UInt32*, size_t) { if(failProfiles)return false;vp9Keys[k] = "dict"; return true; }
     void remove(const char* k) { vp9Keys.erase(k); }
 };
 static int x6000 = 0;
@@ -88,7 +113,7 @@ void reset()
     expectedReady = false;
     NRed::singleton().properties.clear();
     vp9Keys.clear();
-    vp9BackendReady=false;
+    vp9BackendReady=vp9Published=vp9Stopped=vp9CleanupPending=false;
     acceleratorStartOriginal = reinterpret_cast<uintptr_t>(originalStart);
 }
 int main()
@@ -181,6 +206,15 @@ int main()
     reset();loadCompleted=has6000=hooks=true;
     bootArgs={"-NRedVideoFix"};
     vp9BackendReady=true;publishVP9Probe(expectedSelf,true);assert(vp9Keys.size()==3);
-    vp9BackendReady=false;publishVP9Probe(expectedSelf,true);assert(vp9Keys.empty());
+    vp9BackendReady=vp9Published=vp9Stopped=vp9CleanupPending=false;publishVP9Probe(expectedSelf,true);assert(vp9Keys.empty());
+    reset();loadCompleted=has6000=hooks=true;
+    other.provider=&device;matchedService=nullptr;
+    assert(!VCN::setVP9Ready(true)&&vp9Keys.empty());
+    matchedService=&other;failProfiles=true;
+    assert(!VCN::setVP9Ready(true)&&vp9Keys.empty());
+    failProfiles=false;assert(VCN::setVP9Ready(true)&&vp9Keys.size()==3);
+    matchedService=nullptr;assert(!VCN::setVP9Ready(false));
+    matchedService=&other;assert(!VCN::setVP9Ready(false)&&vp9Keys.empty());
+    assert(!VCN::setVP9Ready(true)&&vp9Keys.empty());
     std::puts("PASS: native load precedes start; gates, deferred/error fallback, bounded requests, native result preserved, VP9 publication follows VideoFix and verified readiness");
 }

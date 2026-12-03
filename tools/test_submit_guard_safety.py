@@ -174,6 +174,43 @@ class SafetyTests(unittest.TestCase):
         words = [7] * 16384
         self.assertEqual(full.run(words, used=5), [7] * 5 + [0x80000000] * 16379)
 
+    def test_left_overlap_does_not_move_window(self):
+        words = [7] * 4096
+        for end in (600, 2048):
+            specs = [(0, 1, len(words)), (0, end, end)]
+            expected = words.copy()
+            for word in range(end, 1 + WINDOW // 4):
+                expected[word] = 0x80000000
+            for order in permutations(specs):
+                self.assertEqual(self.guard.run(words, streams=order), expected)
+
+    def test_large_batch_order_and_overlap(self):
+        filler = 0x80000000
+        words = [7] * 160
+        for count in (7, 8, 9, 16):
+            parts = [(i * 10, i * 10 + 3, i * 10 + 10) for i in range(count)]
+            for variant in ("ordered", "reverse", "an overlap at the final pair"):
+                streams = parts.copy()
+                if variant == "reverse":
+                    streams.reverse()
+                if variant.startswith("an overlap"):
+                    begin, used, capacity = streams[-1]
+                    streams[-1] = (begin - 4, used, capacity)
+                expected = words.copy()
+                for begin, used, capacity in streams:
+                    left, right = used, capacity
+                    for other in streams:
+                        if other == (begin, used, capacity):
+                            continue
+                        if other[0] < used or other[0] == begin:
+                            left = max(left, other[1])
+                        else:
+                            right = min(right, other[0])
+                    for word in range(left, right):
+                        expected[word] = filler
+                with self.subTest(count=count, variant=variant):
+                    self.assertEqual(self.guard.run(words, streams=streams), expected)
+
     def test_partial_word_at_sibling_boundary_is_untouched(self):
         filler = 0x80000000
         words = [7] * 72

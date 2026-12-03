@@ -24,6 +24,8 @@ struct VideoDarwin24
     static inline constexpr auto& devices   = UserSequoiaVideoData::DevicePatches;
     static inline constexpr auto& images    = UserSequoiaVideoData::ResolverImages;
     static inline constexpr auto& functions = UserSequoiaVideoData::ResolverFunctions;
+    static inline constexpr auto& targets = UserSequoiaVideoData::SectionTargets;
+    static constexpr auto targetCount = std::size(targets);
 };
 
 struct VideoDarwin25
@@ -31,6 +33,8 @@ struct VideoDarwin25
     static inline constexpr auto& devices   = UserVideoDecodeData::DevicePatches;
     static inline constexpr auto& images    = UserVideoDecodeData::ResolverImages;
     static inline constexpr auto& functions = UserVideoDecodeData::ResolverFunctions;
+    static constexpr const UserCacheSectionData::Target* targets = nullptr;
+    static constexpr unsigned targetCount = 0;
 };
 
 static bool first = true;
@@ -64,25 +68,26 @@ static void emit(const char* feature, const char* os, UInt32 device, UInt64 base
 }
 
 template<typename Data>
-static void video(const char* os, bool sequoia)
+static void video(const char* os, UInt32 major)
 {
     for (const auto& device : Data::devices) {
-        cache(Data::images, Data::functions, true);
+        cache(Data::images, Data::functions, true, Data::targets, Data::targetCount);
+        UserSharedCache::directoryMemo() = {}; // Use the same cold directory as the production plan probe.
         UserSharedCache::Input input{reader, {}};
         UInt8                    scan[UserSharedCache::Input::ScanSize];
         input.scanBuffer = scan;
         UserVideoDecodeResolver::Plan plan;
-        assert(UserVideoDecodeResolver::resolve(input, base, device.patches, plan, sequoia));
+        assert(UserVideoDecodeResolver::resolve(input, base, device.patches, plan, major));
         emit("Vcn2Decode", os, device.deviceID, base, plan.reads, plan.patches,
-             sizeof(plan.patches) / sizeof(plan.patches[0]));
+             std::size(plan.patches));
     }
 }
 
 int main()
 {
     std::printf("{\"schemaVersion\":1,\"kind\":\"vpf.video-legacy\",\"plans\":[");
-    video<VideoDarwin24>("Darwin24", true);
-    video<VideoDarwin25>("Darwin25", false);
+    video<VideoDarwin24>("Darwin24", 24);
+    video<VideoDarwin25>("Darwin25", 25);
     std::printf("]}\n");
     return 0;
 }

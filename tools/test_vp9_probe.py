@@ -60,7 +60,9 @@ int main(){
      assert(publish(s,false)==NotEligible&&s.empty());}
     // Ogni errore toglie le chiavi già scritte.
     for(const char* k:{"IOGVAXDecode","IOGVAVP9Decode","IOGVAVP9DecodeCapabilities"}){
-        FakeSink s;s.failOn=k;assert(publish(s,true)==Failed&&s.empty());}
+        FakeSink s;s.failOn=k;assert(publish(s,true)==Failed&&s.empty());
+        s.failOn.clear();assert(publish(s,true)==Published);s.failOn=k;
+        assert(publish(s,true)==Failed&&s.empty());}
     puts("PASS VP9 probe: eligibility gate, three keys, profiles 0 and 2, all-or-nothing rollback");
 }
 ''')

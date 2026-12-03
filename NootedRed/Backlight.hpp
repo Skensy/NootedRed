@@ -25,6 +25,7 @@ class Backlight
     UInt32                        maxBacklightMillinits{1000 * 512};
     IONotifier*                   dispNotif{nullptr};
     void*                         embeddedPanelLink{nullptr};
+    bool                          enabled{false};
     bool                          supportsAUX{false};
     mach_vm_address_t             orgLinkCreate{0};
     t_DcLinkSetBacklightLevel     orgDcLinkSetBacklightLevel{0};

@@ -38,7 +38,7 @@ namespace UserSurfaceSyncResolver
         UInt32                     reads{0};
         Input                      input{nullptr, {}};
         Image                      image;
-        UInt8                      scan[Input::ScanSize];
+        UInt8                      scan[UserSharedCache::MachMetadata::Capacity];
         static constexpr UInt32    ImageCapacity =
             sizeof(WidestProfile::SurfaceImages) / sizeof(WidestProfile::SurfaceImages[0]);
         static_assert(ImageCapacity >= sizeof(UserPatchProfiles::Tahoe::SurfaceImages)

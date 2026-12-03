@@ -17,6 +17,41 @@ _submit_guard:
     pushq %rcx
     movq %rdx, %r12             // buffers
     movq %rcx, %r13             // count
+    // Ordered disjoint allocation ranges cannot overlap another stream's live commands.
+    // Prove it once for large batches. Small or unordered batches use the general test.
+    movl $1, %esi               // Fast path for a single stream.
+    cmpq $1, %r13
+    jbe Lstart
+    xorl %esi, %esi
+    cmpq $8, %r13
+    jb Lstart
+    xorl %r8d, %r8d
+    xorl %edx, %edx             // End of previous allocation
+Lcheck_order:
+    movq (%r12,%r8,8), %rax
+    testq %rax, %rax
+    je Lstart
+    movq 776(%rax), %rax
+    testq %rax, %rax
+    je Lstart
+    movq 8(%rax), %r10          // begin
+    testq %r10, %r10
+    je Lstart
+    cmpq %rdx, %r10
+    jb Lstart
+    movq 16(%rax), %rdx         // capacity end
+    cmpq %r10, %rdx
+    jbe Lstart
+    movq 24(%rax), %rax         // Malformed siblings must retain the general overlap behavior.
+    cmpq %r10, %rax
+    jb Lstart
+    cmpq %rdx, %rax
+    ja Lstart
+    incq %r8
+    cmpq %r13, %r8
+    jb Lcheck_order
+    movl $1, %esi
+Lstart:
     xorl %r14d, %r14d           // i
 Lloop:
     cmpq %r13, %r14
@@ -44,10 +79,19 @@ Lloop:
     subq %r11, %rax             // 块容量
     cmpq $0x100000, %rax        // 超过 1 MiB 的记录视为异常
     ja Lnext
-    movq %rbx, %r9              // 填充终点，先取容量尾
-    movq %r15, %rdi             // First byte not occupied by an overlapping stream.
-    cmpq $1, %r13
-    je Lscan_tail
+    // Bound the window from this stream's declared end, before trimming overlapping siblings.
+    // Form usedEnd+window only when it fits inside this allocation.
+    movq %rbx, %r9
+    movq %rbx, %rax
+    subq %r15, %rax
+    movl $0x1000, %ecx          // -NRedGuardFull patches the immediate.
+    cmpq %rcx, %rax
+    jbe Lbounded
+    leaq (%r15,%rcx), %r9
+Lbounded:
+    movq %r15, %rdi
+    testl %esi, %esi
+    jne Lscan_tail
     xorl %r8d, %r8d             // j
 Loverlap:
     cmpq %r13, %r8
@@ -90,14 +134,6 @@ Lscan_tail:
     movq %r9, %rax
     subq %rdi, %rax
     je Lnext
-    // The driver submits every stream with its exact dword length, so only the area the CP may
-    // prefetch past the used end matters. The immediate is the window; -NRedGuardFull raises it.
-    movl $0x1000, %ecx
-    cmpq %rcx, %rax
-    jbe Lin_window
-    movq %rcx, %rax
-    leaq (%rdi,%rcx), %r9
-Lin_window:
     movabsq $0x8000000080000000, %rdx
     cmpq $128, %rax
     jb Lscalar

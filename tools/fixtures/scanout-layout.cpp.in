@@ -41,24 +41,22 @@ struct IOFramebuffer {
     }
 };
 
-constexpr unsigned MACOS_13 = 13;
-constexpr unsigned currentKernelVersion() { return MACOS_13; }
 template<class T> constexpr T getBit(T n) { return T(1) << n; }
 
 #include "display-layout-types.inc"
-AMDHWDisplayState::Status::Constants AMDHWDisplayState::Status::constants;
 
 struct AlignManager {
     std::vector<ADDR2_COMPUTE_SURFACE_INFO_INPUT> queries;
-    bool failNext{false};
+    unsigned failures{0};
+    UInt32 baseAlign{65536};
     UInt32 getAddrFormat(ATIPixelMode) { return 15; }
     UInt32 getPreferredSwizzleMode2(ADDR2_COMPUTE_SURFACE_INFO_INPUT*) { return 25; }
     auto getSurfaceInfo2(ADDR2_COMPUTE_SURFACE_INFO_INPUT* in, ADDR2_COMPUTE_SURFACE_INFO_OUTPUT* out) {
         queries.push_back(*in);
-        if (failNext) { failNext = false; return kIOReturnError; }
+        if (failures != 0) { --failures; return kIOReturnError; }
         out->pitch = (in->width + 255) & ~255U;
         out->height = (in->height + 63) & ~63U;
-        out->baseAlign = 65536;
+        out->baseAlign = baseAlign;
         return kIOReturnSuccess;
     }
 };
@@ -95,9 +93,7 @@ struct AMDRadeonX5000_AMDHWDisplay {
     ATIPixelMode getPixelMode(CRTHWDepth, CRTHWFormat) { return ATIPixelMode::C_2_10_10_10; }
     ATIFormat getPixelFormat(ATIPixelMode) { return ATIFormat::ARGB2101010; }
 };
-struct {
-    void calcAndSetVrrTimestampInfo(AMDRadeonX5000_AMDHWDisplay*, FramebufferInfo*, const IOTimingInformation&) {}
-} vrrConstants;
+void calcAndSetVrrTimestampInfo(AMDRadeonX5000_AMDHWDisplay*, FramebufferInfo*, const IOTimingInformation&) {}
 
 UInt64 alignValue(UInt64 size) { return (size + 4095) & ~4095ULL; }
 namespace X5000 {
@@ -116,6 +112,7 @@ int main() {
     };
     assert(query());
     assert(queries.size() == 1);
+    assert(out.pageCount == 65536);
     assert(out.size == 1920 * 1088 * 4 && out.savedSize == 2048 * 1088 * 4);
     fb.scaledW = 1280;
     fb.scaledH = 720;
@@ -125,9 +122,17 @@ int main() {
     assert(out.savedSize == 1280 * 768 * 4);
     fb.scaledW = fb.width;
     fb.scaledH = fb.height;
-    display.manager.failNext = true;
+    display.manager.baseAlign = 16384;
+    display.manager.failures = 1;
     assert(query() && queries.size() == 2);
     assert(out.size == 0 && out.savedSize == 2048 * 1088 * 4);
+    assert(out.pageCount == 16384);
+    display.manager.failures = 2;
+    assert(query() && queries.size() == 2 && out.pageCount == 4096 && out.savedSize == 0);
+    assert(query(false) && queries.empty() && out.pageCount == 4096 && out.savedSize == 0);
+    display.visible = 0;
+    assert(query() && queries.empty() && out.pageCount == 4096 && out.savedSize == 0);
+    display.visible = 1ULL << 30;
     fb.timingOK = false;
     assert(query() && queries.size() == 1 && out.savedSize == out.size);
     fb.timingOK = true;

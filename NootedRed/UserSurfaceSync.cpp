@@ -3,6 +3,7 @@
 #include <IOKit/IOLib.h>
 #include <NRed.hpp>
 #include <PenguinWizardry/KernelVersion.hpp>
+#include <PenguinWizardry/New.hpp>
 #include <UserPatchCoordinator.hpp>
 #include <UserPatchMemory.hpp>
 #include <UserPhaseTiming.hpp>
@@ -71,7 +72,7 @@ CopyOut writeUser{nullptr};
 UInt32 seenStages{0}, appliedCount{0}, errorCount{0}, windowServerCount{0}, weatherCount{0};
 UInt32 submitGuardCount{0};
 struct Published {
-    UInt64 uuid[4], matched, reads, planState, planSites, planVerified;
+    UInt64 uuid[4], matched, reads, planState, planSites, planVerified, applied;
     UInt64 fvrcDisplay, fvrcDisplayCold, fvrcSubmit, fvrcSubmitCold, fvrcReject, fvrcHotTotal;
     UInt64 groupsEnabled, groupsRejected, renderState, scratchState, submitState;
 } published{};
@@ -168,7 +169,8 @@ void publish(UInt64& last, const char* key, const UInt32 value)
 {
     // 高位标记已发布，使首次的 0 值也会写入。
     UInt64 tagged = (1ULL << 32) | value;
-    if (__atomic_exchange_n(&last, tagged, __ATOMIC_RELAXED) == tagged) { return; }
+    if (__atomic_load_n(&last, __ATOMIC_RELAXED) == tagged
+        || __atomic_exchange_n(&last, tagged, __ATOMIC_RELAXED) == tagged) { return; }
     for (;;) {
         NRed::singleton().setProp32(key, static_cast<UInt32>(tagged));
         const auto latest = __atomic_load_n(&last, __ATOMIC_RELAXED);
@@ -363,11 +365,13 @@ kern_return_t installSubmitGuard(vm_map_t map, const UInt64 base, bool& fresh, S
 struct PatchWorkspace
 {
     UserSurfaceSyncResolver::Plan plan;
+    UserSharedCache::MachMetadata metadata{{UserSurfaceSyncData::DriverPath, sizeof(UserSurfaceSyncData::DriverPath)},
+                                           plan.scan};
     UInt8                         saved[PatchCount][UserSurfaceSyncResolver::Plan::BufferSize];
     VPF::VerifiedPatchPlan        requestPlan;
     SubmitGuardWorkspace          guard;
     Page                          pages[MaxPageCount];
-    VPF::FastResolution           fast, submitFast;
+    VPF::FastResolution           fast;
     VPF::DisplayRuntime<>         runtime;
 };
 
@@ -376,10 +380,16 @@ struct WorkspaceBuffer
     PatchWorkspace* value{nullptr};
     WorkspaceBuffer()
     {
-        value = IONew(PatchWorkspace, 1);
-        if (value) { memset(value, 0, sizeof(*value)); }
+        auto* storage = IONew(UInt8, sizeof(PatchWorkspace));
+        if (storage) { value = new (storage) PatchWorkspace; }
     }
-    ~WorkspaceBuffer() { if (value) { IODelete(value, PatchWorkspace, 1); } }
+    ~WorkspaceBuffer()
+    {
+        if (value) {
+            value->~PatchWorkspace();
+            IODelete(reinterpret_cast<UInt8*>(value), UInt8, sizeof(PatchWorkspace));
+        }
+    }
     WorkspaceBuffer(const WorkspaceBuffer&) = delete;
     WorkspaceBuffer& operator=(const WorkspaceBuffer&) = delete;
 };
@@ -393,11 +403,6 @@ int patchSharedRegion(proc_t process, SharedRegionCheckArgs* args, const int res
     using namespace UserSurfaceSyncData;
     const UserSurfaceSyncData::Patch* patches{nullptr};
     constexpr UInt32                  patchCount = PatchCount;
-    WorkspaceBuffer workspace;
-    if (!workspace.value) {
-        error(KERN_RESOURCE_SHORTAGE);
-        return result;
-    }
     UInt64      base{0};
     UInt8       header[104];
     static_assert(sizeof(header) == UserPatchCoordinator::HeaderSize);
@@ -413,10 +418,6 @@ int patchSharedRegion(proc_t process, SharedRegionCheckArgs* args, const int res
         stage(Stage::CacheMismatch);
         return result;
     }
-    auto&      plan            = workspace.value->plan;
-    auto&      input           = plan.input;
-    input.reader               = readUser;
-    input.scanBuffer           = plan.scan;
     const auto        major    = currentKernelVersion().major();
     const auto        deviceID = NRed::singleton().getDeviceID();
     vm_map_t          map      = getTaskMap(current_task());
@@ -441,13 +442,23 @@ int patchSharedRegion(proc_t process, SharedRegionCheckArgs* args, const int res
         stage(Stage::CacheMismatch);
         return result;
     }
+    WorkspaceBuffer workspace;
+    if (!workspace.value) {
+        error(KERN_RESOURCE_SHORTAGE);
+        return result;
+    }
+    auto&      plan            = workspace.value->plan;
+    auto&      input           = plan.input;
+    input.reader               = readUser;
+    input.scanBuffer           = plan.scan;
+    input.metadata             = &workspace.value->metadata;
     if (renderRequested) {
         UserSurfaceSyncResolver::selectMetalImages(input, base, major, shared ? &coordinated->videoDirectory : nullptr);
     }
     UserPhaseTiming::Timer resolveTimer(UserPhaseTiming::Phase::DisplayResolve);
     // Darwin 23/24/25 始终核验完整提交方法；UUID 只用于诊断和已核验位置缓存。
     UInt64               submitOffset{0};
-    auto&                submitFast    = workspace.value->submitFast;
+    auto&                submitFast    = workspace.value->fast;
     VPF::FastResolution* submitFastPtr = nullptr;
     if (submitGuard) {
         const UInt32 submitFlags = major;
@@ -564,15 +575,21 @@ int patchSharedRegion(proc_t process, SharedRegionCheckArgs* args, const int res
         }
     } runtimeReport{runtime};
     if (!knownCache || !submitGuard) { return result; }
+    int  pid{-1};
+    char name[32]{};
+    const auto readProcessName = [&] {
+        if (pid < 0 && process) {
+            pid = proc_pid(process);
+            if (pid > 0) { proc_name(pid, name, sizeof(name)); }
+            name[sizeof(name) - 1] = '\0';
+        }
+    };
     if (knownCache && submitGuard) {
         if (map) {
             bool       fresh{false};
             const auto installed = installSubmitGuard(map, base, fresh, workspace.value->guard, runtime, submitOffset);
             if (installed == KERN_SUCCESS && fresh) {
-                const auto pid = process != nullptr ? proc_pid(process) : -1;
-                char       name[32]{};
-                if (pid > 0) { proc_name(pid, name, sizeof(name)); }
-                name[sizeof(name) - 1] = '\0';
+                readProcessName();
                 if (strcmp(name, "WindowServer") == 0) {
                     NRed::singleton().setProp32("NRedSubmitGuardWindowServerPID", static_cast<UInt32>(pid));
                     NRed::singleton().setProp32("NRedSubmitGuardWindowServerApplied", 1);
@@ -583,10 +600,10 @@ int patchSharedRegion(proc_t process, SharedRegionCheckArgs* args, const int res
                                                     __ATOMIC_RELAXED))
                     {
                         NRed::singleton().setProp32("NRedSubmitGuardApplied", count + 1);
+                        SYSLOG("UserSurfaceSync", "SubmitGuard installed in pid %d", pid);
                         break;
                     }
                 }
-                SYSLOG("UserSurfaceSync", "SubmitGuard-v1 installed in pid %d", pid);
             }
             else if (installed != KERN_SUCCESS) {
                 NRed::singleton().setProp32("NRedSubmitGuardRejected", static_cast<UInt32>(installed));
@@ -646,13 +663,10 @@ int patchSharedRegion(proc_t process, SharedRegionCheckArgs* args, const int res
     runtime.installed(runtime.features());
     stage(Stage::Applied);
     if (coordinated) { UserPatchCoordinator::settlePatched(coordinated->display, requestPlan); }
-    NRed::singleton().setProp32("NRedImmediateSyncDynamicApplied", 1);
+    publish(published.applied, "NRedImmediateSyncDynamicApplied", 1);
     // 仅记录已完整写入并恢复 RX 的 WindowServer，避免用全局计数代替故障进程证据。
     if (process != nullptr) {
-        const auto pid = proc_pid(process);
-        char name[32]{};
-        if (pid > 0) { proc_name(pid, name, sizeof(name)); }
-        name[sizeof(name) - 1] = '\0';
+        readProcessName();
         if (computeScratch && strcmp(name, "Weather") == 0) {
             auto observed = __atomic_load_n(&weatherCount, __ATOMIC_RELAXED);
             while (observed < 4) {
@@ -754,7 +768,7 @@ void UserSurfaceSync::init(KernelPatcher& patcher)
     computeScratch = srdShared = submitGuard;
     NRed::singleton().setProp32("NRedDisplayFixVersion", 3);
     NRed::singleton().setProp32("NRedSubmitGuardVersion", 1);
-    NRed::singleton().setProp32("NRedSubmitGuardRevision", 9);
+    NRed::singleton().setProp32("NRedSubmitGuardRevision", 10);
     submitGuardFull = checkKernelArgument("-NRedGuardFull");
     if (submitGuardFull) { NRed::singleton().setProp32("NRedSubmitGuardFull", 1); }
     NRed::singleton().setProp32("NRedImmediateSyncVersion", 1);

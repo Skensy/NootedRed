@@ -168,6 +168,7 @@ static void testVideo(const char* os, const UInt32 osMask, const UInt32 major)
 {
     for (const auto& device : Data::devices) {
         cache(Data::images, Data::functions, true, Data::targets, Data::targetCount);
+        UserSharedCache::directoryMemo() = {}; // Keep read counts independent of the preceding OS or device.
         UserSharedCache::Input input{reader, {}};
         UInt8                    scan[UserSharedCache::Input::ScanSize];
         input.scanBuffer = scan;

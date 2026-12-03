@@ -53,6 +53,7 @@ namespace UserPhaseTiming
     {
         UInt64 sum{0}, max{0};
         UInt32 samples{0};
+        UInt32 publishedSamples{0}, publishedAverage{0}, publishedMaximum{0};
     };
 
     // Stato unico definito in UserPatchCoordinator.cpp: nel kext (LTO, -fapple-kext) le variabili `inline`
@@ -60,6 +61,7 @@ namespace UserPhaseTiming
     UInt8& enabledFlag();
     Slot*  slots();
     UInt32& publishTicket();
+    UInt8&  publishingFlag();
 
     inline bool enabled() { return __atomic_load_n(&enabledFlag(), __ATOMIC_RELAXED) != 0; }
 
@@ -82,15 +84,26 @@ namespace UserPhaseTiming
     // Pubblicazione fuori da ogni lock: valori letti in modo rilassato, solo diagnostica.
     inline void publishAll()
     {
+        if (__atomic_exchange_n(&publishingFlag(), 1, __ATOMIC_ACQUIRE)) { return; }
         for (UInt32 i = 0; i < PhaseCount; ++i) {
             auto&      slot    = slots()[i];
             const auto samples = __atomic_load_n(&slot.samples, __ATOMIC_RELAXED);
-            if (samples == 0) { continue; }
+            if (samples == 0 || samples == slot.publishedSamples) { continue; }
             const auto sum = __atomic_load_n(&slot.sum, __ATOMIC_RELAXED);
-            NRed::singleton().setProp32(avgKeys[i], toMicroseconds(sum / samples));
-            NRed::singleton().setProp32(maxKeys[i], toMicroseconds(__atomic_load_n(&slot.max, __ATOMIC_RELAXED)));
+            const auto avg = toMicroseconds(sum / samples);
+            const auto max = toMicroseconds(__atomic_load_n(&slot.max, __ATOMIC_RELAXED));
+            if (!slot.publishedSamples || avg != slot.publishedAverage) {
+                NRed::singleton().setProp32(avgKeys[i], avg);
+                slot.publishedAverage = avg;
+            }
+            if (!slot.publishedSamples || max != slot.publishedMaximum) {
+                NRed::singleton().setProp32(maxKeys[i], max);
+                slot.publishedMaximum = max;
+            }
             NRed::singleton().setProp32(sampleKeys[i], samples);
+            slot.publishedSamples = samples;
         }
+        __atomic_store_n(&publishingFlag(), 0, __ATOMIC_RELEASE);
     }
 
     inline void record(const Phase phase, const UInt64 start)

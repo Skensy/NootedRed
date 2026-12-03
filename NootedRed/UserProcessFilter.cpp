@@ -19,8 +19,6 @@ namespace
     GetExecutableVnode getExecutableVnode{nullptr};
     UInt32             checkedCount{0}, skippedCount{0}, failureCount{0};
 
-    constexpr UInt32 BufferBytes = UserProcessFilter::HeaderBytes + UserProcessFilter::MaxCommandBytes;
-
     struct ReadContext
     {
         vnode_t       vnode;
@@ -60,20 +58,27 @@ namespace
             // vn_getpath 的长度包含结尾 NUL。
             const auto length = static_cast<UInt32>(pathLen - 1);
             if (UserProcessFilter::eligiblePath(path, length)) {
-                auto* buffer = static_cast<UInt8*>(IOMalloc(BufferBytes));
+                auto* buffer = static_cast<UInt8*>(IOMalloc(UserProcessFilter::HeaderBytes));
                 if (buffer != nullptr) {
                     auto* context = vfs_context_create(nullptr);
                     if (context != nullptr) {
                         ReadContext state{vnode, context};
-                        const auto  verdict = UserProcessFilter::classify(
-                            path, length, readVnode, &state, buffer, buffer + UserProcessFilter::HeaderBytes);
+                        UInt8*      commands{nullptr};
+                        UInt32      reserved{0};
+                        const auto  verdict = UserProcessFilter::classifyExecutable(readVnode, &state, buffer,
+                            [&](UInt32 size) {
+                                reserved = size;
+                                commands = static_cast<UInt8*>(IOMalloc(size));
+                                return commands;
+                            });
+                        if (commands) { IOFree(commands, reserved); }
                         vfs_context_rele(context);
                         patch = verdict != UserProcessFilter::Verdict::Skip;
                         if (verdict == UserProcessFilter::Verdict::PatchFormat) {
                             publishCount(failureCount, "NRedProcessFilterFormat");
                         }
                     }
-                    IOFree(buffer, BufferBytes);
+                    IOFree(buffer, UserProcessFilter::HeaderBytes);
                 }
                 publishCount(checkedCount, "NRedProcessFilterChecked");
             }
@@ -91,7 +96,7 @@ namespace UserProcessFilter
     void init(KernelPatcher& patcher)
     {
         UserPatchCoordinator::processFilter() = nullptr;
-        NRed::singleton().setProp32("NRedProcessFilterRevision", 3);
+        NRed::singleton().setProp32("NRedProcessFilterRevision", 4);
         if (checkKernelArgument("-NRedPatchAllProcs")) {
             NRed::singleton().setProp32("NRedProcessFilterDisabled", 1);
             return;

@@ -33,23 +33,14 @@ namespace VP9Probe
     template<typename Sink>
     Status publish(Sink& sink, bool eligible)
     {
-        if (!eligible) {
-            sink.remove(CapabilitiesKey);
-            sink.remove(DecodeKey);
-            sink.remove(PluginKey);
-            return NotEligible;
+        if (eligible && sink.string(PluginKey, PluginValue) && sink.string(DecodeKey, DecodeValue)
+            && sink.profiles(CapabilitiesKey, ProfilesKey, Profiles, ProfileCount)) {
+            return Published;
         }
-        if (!sink.string(PluginKey, PluginValue)) { return Failed; }
-        if (!sink.string(DecodeKey, DecodeValue)) {
-            sink.remove(PluginKey);
-            return Failed;
-        }
-        if (!sink.profiles(CapabilitiesKey, ProfilesKey, Profiles, ProfileCount)) {
-            sink.remove(DecodeKey);
-            sink.remove(PluginKey);
-            return Failed;
-        }
-        return Published;
+        sink.remove(CapabilitiesKey);
+        sink.remove(DecodeKey);
+        sink.remove(PluginKey);
+        return eligible ? Failed : NotEligible;
     }
 
 }    // namespace VP9Probe

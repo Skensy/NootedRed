@@ -37,6 +37,7 @@ class DriverInjector
     };
 
     mach_vm_address_t orgAddDrivers{0};
+    UInt8             targetDrivers{0};
     UInt8             matchedDrivers{0};
     Driver            drivers[4];
 

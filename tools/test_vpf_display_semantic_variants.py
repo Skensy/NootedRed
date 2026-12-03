@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 import unittest
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,11 +22,14 @@ class DisplaySemanticTests(unittest.TestCase):
         cls.report = semantics.build_report(cls.sites)
 
     def test_report_is_exact_and_emits_nothing(self):
-        self.assertEqual(self.report['siteCount'], 69)
-        self.assertEqual(self.report['exactValidated'], 69)
+        expected = {'DisplaySRD': 50, 'OpenGLHwInfo': 18, 'OpenGLDualQuad': 18,
+                    'DisplayPipelineConstructor': 2, 'DisplayLegacyBlend': 3, 'MetalSubmitGuard': 3}
+        self.assertEqual(Counter(site.feature for site in self.sites), expected)
+        self.assertEqual(self.report['siteCount'], sum(expected.values()))
+        self.assertEqual(self.report['exactValidated'], sum(expected.values()))
         self.assertEqual(self.report['rejected'], [])
         self.assertEqual(self.report['emittedManifests'], 0)
-        self.assertEqual(len(self.report['dequantizationCandidates']), 6)
+        self.assertEqual(Counter(item['feature'] for item in self.report['dequantizationCandidates']), {'DisplaySRD': 12})
         for candidate in self.report['dequantizationCandidates']:
             self.assertTrue(candidate['bounded'])
             self.assertTrue(candidate['requiresReview'])

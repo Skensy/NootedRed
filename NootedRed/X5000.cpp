@@ -407,9 +407,10 @@ bool X5000::fixedGetDisplayInfo(AMDRadeonX5000_AMDHWDisplay* const self, const U
     auto& primaryLayout     = self->surfInfoOutputs()[fbIndex];
     auto& hwSpecificInfo    = self->crtHWSpecificInfos()[fbIndex];
 
-    if (!isCRTEnabled || !havePixels
-        || (!ignoreCRTOffsetCheck && fbInfo->crtOffset >= self->getHWInterface()->getHWMemory()->getVisibleSize()))
-    {
+    const bool canQueryLayout = isCRTEnabled && havePixels
+                                && (ignoreCRTOffsetCheck
+                                    || fbInfo->crtOffset < self->getHWInterface()->getHWMemory()->getVisibleSize());
+    if (!canQueryLayout) {
         fbInfo->crtOffset = 0;
         fbInfo->size      = 0;
     }
@@ -505,8 +506,9 @@ bool X5000::fixedGetDisplayInfo(AMDRadeonX5000_AMDHWDisplay* const self, const U
 
     fbInfo->savedSize = fbInfo->size;
 
-    const auto& feds = self->fedsParamInfo()[fbIndex];
-    if (havePixels && feds.crtIndex != 0 && feds.scaledW != 0 && feds.scaledH != 0) {
+    UInt64      baseAlign = havePrimaryLayout ? primaryLayout.baseAlign : 0;
+    const auto& feds      = self->fedsParamInfo()[fbIndex];
+    if (canQueryLayout && feds.crtIndex != 0 && feds.scaledW != 0 && feds.scaledH != 0) {
         // For an unscaled mode the primary query already used these exact dimensions and settings.
         const auto* layout = &primaryLayout;
         ADDR2_COMPUTE_SURFACE_INFO_OUTPUT scaledLayout;
@@ -526,11 +528,11 @@ bool X5000::fixedGetDisplayInfo(AMDRadeonX5000_AMDHWDisplay* const self, const U
         }
         if (layout) {
             fbInfo->savedSize = static_cast<UInt64>(layout->height) * layout->pitch * hwSpecificInfo.bytesPerPixel;
+            if (!havePrimaryLayout) { baseAlign = layout->baseAlign; }
         }
     }
 
-    UInt64 baseAlign = havePixels ? primaryLayout.baseAlign : 0;
-    UInt8  shift     = 0;
+    UInt8 shift = 0;
     while (page_size < baseAlign) {
         baseAlign >>= 1;
         shift      += 1;

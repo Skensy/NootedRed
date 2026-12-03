@@ -53,9 +53,10 @@ Backlight& Backlight::singleton() { return moduleInstance; }
 
 void Backlight::init()
 {
-    auto bkltArg = BaseDeviceInfo::get().modelType == WIOKit::ComputerModel::ComputerLaptop;
+    UInt32 bkltArg = BaseDeviceInfo::get().modelType == WIOKit::ComputerModel::ComputerLaptop;
     PE_parse_boot_argn("AMDBacklight", &bkltArg, sizeof(bkltArg));
-    if (!bkltArg) { return; }
+    this->enabled = bkltArg != 0;
+    if (!this->enabled) { return; }
 
     lilu.onKextLoadForce(&kextAppleBacklight);
     lilu.onKextLoadForce(&kextAppleMCCSControl);
@@ -74,6 +75,7 @@ void Backlight::init()
 
 void Backlight::processKext(KernelPatcher& patcher, const size_t id, const mach_vm_address_t slide, const size_t size)
 {
+    if (!this->enabled) { return; }
     if (kextRadeonX6000Framebuffer.loadIndex == id) {
         PenguinWizardry::PatternSolveRequest levelRequest{
             "_dc_link_set_backlight_level", this->orgDcLinkSetBacklightLevel, kDcLinkSetBacklightLevelPattern1404};

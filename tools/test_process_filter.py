@@ -24,9 +24,10 @@ static UInt32 readFile(void* ctx, UInt64 offset, void* out, UInt32 size) {
     return static_cast<UInt32>(fread(out, 1, size, f));
 }
 
-struct Mem { std::vector<UInt8> bytes; };
+struct Mem { std::vector<UInt8> bytes; UInt32 reads = 0; };
 static UInt32 readMem(void* ctx, UInt64 offset, void* out, UInt32 size) {
     auto* m = static_cast<Mem*>(ctx);
+    ++m->reads;
     if (offset >= m->bytes.size()) { return 0; }
     const auto n = static_cast<UInt32>(std::min<UInt64>(size, m->bytes.size() - offset));
     memcpy(out, m->bytes.data() + offset, n);
@@ -57,15 +58,38 @@ static Mem machO(const std::vector<const char*>& dylibs, UInt32 cpu = 0x01000007
     return {f};
 }
 
+static Verdict classify(const char* path, Reader read, void* ctx) {
+    if (!eligiblePath(path, static_cast<UInt32>(strlen(path)))) return Verdict::Patch;
+    UInt8 header[HeaderBytes];
+    std::vector<UInt8> commands;
+    return classifyExecutable(read, ctx, header, [&](UInt32 size) {
+        commands.resize(size);
+        return commands.data();
+    });
+}
+
 static Verdict run(const char* path, Mem m) {
-    static UInt8 header[HeaderBytes], commands[MaxCommandBytes];
-    return classify(path, static_cast<UInt32>(strlen(path)), readMem, &m, header, commands);
+    return classify(path, readMem, &m);
 }
 
 static void synthetic() {
     const char* sys = "/usr/lib/libSystem.B.dylib";
     assert(run("/usr/bin/true", machO({sys})) == Verdict::Skip);
     assert(run("/usr/bin/true", machO({sys}, 0x01000007, 2, true)) == Verdict::Skip);
+    {
+        UInt8 header[HeaderBytes];
+        auto small = machO({sys});
+        auto noMemory = [](UInt32) -> UInt8* {return nullptr;};
+        assert(classifyExecutable(readMem, &small, header, noMemory) == Verdict::Skip && small.reads == 1);
+        auto fat = machO({sys}, 0x01000007, 2, true);
+        assert(classifyExecutable(readMem, &fat, header, noMemory) == Verdict::Skip && fat.reads == 2);
+        auto large = machO(std::vector<const char*>(100, sys));
+        std::vector<UInt8> extra;
+        auto reserve = [&](UInt32 size) {extra.resize(size); return extra.data();};
+        assert(classifyExecutable(readMem, &large, header, reserve) == Verdict::Skip && large.reads == 2);
+        assert(extra.size() == large.bytes.size() - 32);
+        assert(classifyExecutable(readMem, &large, header, noMemory) == Verdict::PatchFormat);
+    }
     for(auto path:{"/bin/cp","/bin/rm","/bin/mkdir","/usr/bin/awk","/usr/bin/sed",
                    "/usr/bin/sort","/usr/bin/tar","/usr/bin/xargs","/usr/bin/wc"}) {
         assert(run(path,machO({sys}))==Verdict::Skip);
@@ -116,13 +140,12 @@ static void synthetic() {
 
 int main(int argc, char** argv) {
     synthetic();
-    static UInt8 header[HeaderBytes], commands[MaxCommandBytes];
     unsigned counts[4]{};
     for (int i = 1; i < argc; ++i) {
         FILE* f = fopen(argv[i], "rb");
         Verdict v = Verdict::PatchFormat;
         if (f) {
-            v = classify(argv[i], static_cast<UInt32>(strlen(argv[i])), readFile, f, header, commands);
+            v = classify(argv[i], readFile, f);
             fclose(f);
         }
         ++counts[static_cast<int>(v)];

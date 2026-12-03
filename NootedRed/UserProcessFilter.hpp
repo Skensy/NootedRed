@@ -1,6 +1,7 @@
 // 仅对明确列出的基础系统命令跳过共享缓存补丁；加载命令检查提供额外约束。
 #pragma once
 #include <IOKit/IOTypes.h>
+#include <string.h>
 
 class KernelPatcher;
 
@@ -188,20 +189,28 @@ namespace UserProcessFilter
     // 读取接口：从可执行文件 offset 处最多读取 size 字节，返回实际读取的字节数（错误返回 0）。
     using Reader = UInt32 (*)(void* context, UInt64 offset, void* out, UInt32 size);
 
-    // 完整判定。header 与 commands 由调用方提供（内核侧避免大块栈缓冲区）。
-    inline Verdict classify(const char* path, const UInt32 pathLen, const Reader read, void* context, UInt8* header,
-                            UInt8* commands)
+    // The caller has verified the path. Most executables fit all load commands in the first read.
+    template<typename Reserve>
+    inline Verdict classifyExecutable(const Reader read, void* context, UInt8* header, Reserve reserve)
     {
-        if (!eligiblePath(path, pathLen)) { return Verdict::Patch; }
-        if (read == nullptr || header == nullptr || commands == nullptr) { return Verdict::PatchFormat; }
-        const auto headerSize = read(context, 0, header, HeaderBytes);
-        UInt64     slice{0};
-        if (headerSize < 32 || !findSlice(header, headerSize, slice)) { return Verdict::PatchFormat; }
-        UInt8 mh[32];
-        if (read(context, slice, mh, sizeof(mh)) != sizeof(mh)) { return Verdict::PatchFormat; }
+        constexpr UInt32 MachHeaderSize = 32;
+        if (!read || !header) { return Verdict::PatchFormat; }
+        auto   available = read(context, 0, header, HeaderBytes);
+        UInt64 slice{0};
+        if (available > HeaderBytes || !findSlice(header, available, slice)) { return Verdict::PatchFormat; }
+        if (slice) { available = read(context, slice, header, HeaderBytes); }
         UInt32 ncmds{0}, sizeofcmds{0};
-        if (!parseHeader(mh, sizeof(mh), ncmds, sizeofcmds)) { return Verdict::PatchFormat; }
-        if (read(context, slice + sizeof(mh), commands, sizeofcmds) != sizeofcmds) { return Verdict::PatchFormat; }
+        if (available > HeaderBytes || !parseHeader(header, available, ncmds, sizeofcmds)) {
+            return Verdict::PatchFormat;
+        }
+        const auto prefix = available - MachHeaderSize;
+        if (sizeofcmds <= prefix) { return classifyCommands(header + MachHeaderSize, sizeofcmds, ncmds); }
+        if (slice > ~UInt64(0) - MachHeaderSize - sizeofcmds) { return Verdict::PatchFormat; }
+        auto* commands = reserve(sizeofcmds);
+        if (!commands) { return Verdict::PatchFormat; }
+        memcpy(commands, header + MachHeaderSize, prefix);
+        const auto remaining = sizeofcmds - prefix;
+        if (read(context, slice + available, commands + prefix, remaining) != remaining) { return Verdict::PatchFormat; }
         return classifyCommands(commands, sizeofcmds, ncmds);
     }
 

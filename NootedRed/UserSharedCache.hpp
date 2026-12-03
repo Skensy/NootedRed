@@ -66,6 +66,8 @@ namespace UserSharedCache
         }
     };
 
+    struct MachMetadata;
+
     struct Input : ImageDirectory
     {
         Reader          reader;
@@ -76,6 +78,7 @@ namespace UserSharedCache
         UInt8*          scanBuffer{nullptr};
         bool            readError{false};
         ImageDirectory* prefetch{nullptr};
+        MachMetadata*   metadata{nullptr};
         static constexpr UInt32 ScanSize = 4096;
 
         Input(Reader readFn, Range bounds) : ImageDirectory{bounds}, reader{readFn} {}
@@ -190,6 +193,42 @@ namespace UserSharedCache
                 if (constants[i].contains(value, 4)) { return true; }
             }
             return false;
+        }
+    };
+
+    // One image within one resolution. A hit re-reads the exact header and all load commands
+    // in one copy. Directory, VM mapping, function bodies and relative targets keep their own checks.
+    struct MachMetadata
+    {
+        static constexpr UInt32 Capacity = Input::ScanSize + 1024;
+        const ImageReference    target;
+        UInt8                 (&scratch)[Capacity];
+        UInt8                   bytes[Capacity];
+        Image                   parsed;
+        UInt64                  base{0}, slide{0}, cacheSize{0};
+        UInt32                  length{0};
+
+        MachMetadata(ImageReference targetPath, UInt8 (&buffer)[Capacity]) : target(targetPath), scratch(buffer) {}
+
+        static bool tryRead(Input& input, UInt64 address, UInt8* out, UInt32 length)
+        {
+            // A whole-image read may cover padding which the normal parser does not require.
+            // Failure leaves the ordinary parser's read/error budget intact.
+            const auto reads = input.reads, transferred = input.bytes;
+            const auto failed = input.failed, readError = input.readError;
+            if (input.read(address, out, length)) { return true; }
+            input.reads = reads;
+            input.bytes = transferred;
+            input.failed = failed;
+            input.readError = readError;
+            return false;
+        }
+
+        bool matches(Input& input, UInt64 address, UInt64 currentSlide) const
+        {
+            return length && parsed.address == address && base == input.cache.address && cacheSize == input.cache.size
+                   && slide == currentSlide && tryRead(input, address, scratch, length)
+                   && memcmp(scratch, bytes, length) == 0;
         }
     };
 
@@ -532,6 +571,17 @@ namespace UserSharedCache
             if (requestedSlot != input.imageCount) { imageAddress = input.imageAddresses[requestedSlot]; }
         }
         if (imageAddress == 0) { return false; }
+        auto* snapshot = input.metadata;
+        if (snapshot && (snapshot->target.size != pathSize || memcmp(snapshot->target.path, pathName, pathSize) != 0)) {
+            snapshot = nullptr;
+        }
+        if (snapshot) {
+            if (snapshot->matches(input, imageAddress, slide)) {
+                image = snapshot->parsed;
+                return true;
+            }
+            snapshot->length = 0;
+        }
         image.address = imageAddress;
         UInt8 mach[32];
         if (!input.read(imageAddress, mach, sizeof(mach)) || word(mach) != 0xFEEDFACF || word(mach + 4) != 0x01000007
@@ -547,10 +597,21 @@ namespace UserSharedCache
         }
         // Comandi di caricamento letti a finestre di ScanSize nel buffer di scansione (libero dopo la directory),
         // invece di una copyin per intestazione; senza buffer letture puntuali come prima. Stessi controlli di limiti.
+        if (snapshot
+            && (commandSize > MachMetadata::Capacity - sizeof(mach)
+                || !MachMetadata::tryRead(input, imageAddress + sizeof(mach), snapshot->bytes + sizeof(mach),
+                                          commandSize)))
+        {
+            snapshot = nullptr;
+        }
         UInt32     windowStart = 0, windowLength = 0;
         const auto fetch       = [&](UInt32 offset, void* out, UInt32 length)
         {
             if (offset > commandSize || length > commandSize - offset) { return false; }
+            if (snapshot) {
+                memcpy(out, snapshot->bytes + sizeof(mach) + offset, length);
+                return true;
+            }
             if (!input.scanBuffer || length > Input::ScanSize) {
                 return input.read(imageAddress + 32 + offset, out, length);
             }
@@ -564,6 +625,7 @@ namespace UserSharedCache
                     windowLength = 0;
                     return false;
                 }
+
             }
             memcpy(out, input.scanBuffer + (offset - windowStart), length);
             return true;
@@ -617,7 +679,16 @@ namespace UserSharedCache
             }
             cursor += length;
         }
-        return cursor == commandSize && image.text.size != 0;
+        if (cursor != commandSize || image.text.size == 0) { return false; }
+        if (snapshot) {
+            memcpy(snapshot->bytes, mach, sizeof(mach));
+            snapshot->parsed = image;
+            snapshot->base = base;
+            snapshot->slide = slide;
+            snapshot->cacheSize = size;
+            snapshot->length = sizeof(mach) + commandSize;
+        }
+        return true;
     }
 
 }    // namespace UserSharedCache

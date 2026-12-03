@@ -2,11 +2,23 @@
 
 Ramo `perf/renoir-4600h-tahoe`. Questa versione funziona solo con:
 
-- iGPU `1002:1636` (Renoir: DCN 2.1, GC 9.3, VCN 2.2, SMU 12, SDMA 4.1.2, 8 CU). Con un altro device ID, o con una
+- iGPU `1002:1636` (Renoir, DCN 2.1, GC 9.3, VCN 2.2, SMU 12, SDMA 4.1.2). Sul Ryzen 5 4600H OpenCL espone 6 CU. Con un altro device ID, o con una
   RenoirE, il kext va in panic all'avvio: non va copiato su un'altra macchina.
 - Darwin 25. `Plugin.cpp` dichiara Tahoe come versione minima, quindi su un macOS precedente Lilu non avvia il plugin.
 
-## Percorso Metal (SubmitGuard, revisione 9)
+## Percorso Metal (SubmitGuard, revisione 10)
+
+La revisione 10 calcola la finestra di 4 KiB dalla fine dichiarata di ciascuno stream, anche quando due stream condividono memoria. Per un batch ordinato con allocazioni disgiunte verifica gli intervalli in tempo lineare. Negli altri casi conserva il controllo delle sovrapposizioni.
+
+| Batch ordinato di buffer disgiunti da 64 byte, coda pulita | Revisione 9 | Revisione 10 |
+| --- | ---: | ---: |
+| 16 buffer | 0,44 µs | 0,14 µs |
+| 64 buffer | 6,89 µs | 0,46 µs |
+| 128 buffer | 25,11 µs | 0,94 µs |
+
+Sono mediane per batch misurate sul payload in spazio utente. Per valutare gli FPS o la latenza dell’interfaccia occorre ripetere la stessa scena dopo l’avvio della nuova build.
+
+### Misure storiche delle revisioni 8 e 9
 
 Il guard controlla la coda di ogni command buffer prima dell'invio. La revisione 8 scorreva tutto lo spazio
 restante; la revisione 9 si ferma a 4 KiB oltre la fine dichiarata dello stream.
@@ -21,7 +33,15 @@ pacchetti validi scritti in tutta la coda, la coda non è mai stata eseguita. Pe
 negativo, senza un controllo positivo.
 
 Se comparissero artefatti o reset della GPU, `-NRedGuardFull` ripristina il controllo completo senza ricompilare
-(`NRedSubmitGuardFull=1` in ioreg). Con la finestra attiva, ioreg mostra `NRedSubmitGuardRevision=9`.
+(`NRedSubmitGuardFull=1` in ioreg). La versione corrente espone `NRedSubmitGuardRevision=10`.
+
+## Altre correzioni della revisione 10
+
+- Il framebuffer ricava l’allineamento da un layout valido per la modalità corrente anche quando la prima richiesta ad AddrLib fallisce. Il percorso HDMI delega i widget degli altri codec alla rispettiva factory. `AMDBacklight=0` disabilita gli hook della retroilluminazione.
+- Display, video e filtro dei processi riducono le allocazioni temporanee. Il resolver Metal riusa i metadati Mach-O nella singola transazione e ne ricontrolla i byte. Il filtro dei processi legge i comandi oltre la prima pagina solo quando necessario.
+- Sulla cache di macOS 26.7.3 (25G342), la prova con directory calda conserva tutti e cinque gli offset e risparmia due parsing di 24 load command. Le letture passano da 1.998 a 1.996. La verifica integrale degli header trasferisce 24 byte in più su circa 7,24 MB.
+- Il decoder VP9 conserva i piani per cache e isola i rifiuti nella mappa interessata. La pubblicazione delle proprietà può ritentare dopo un errore temporaneo. Il registro delle mappe video è indicizzato per indirizzo.
+- L’iniettore registra le personality dopo l’accettazione da parte di IOKit. La diagnostica limita i log ripetitivi e aggiorna in IORegistry le misure cambiate.
 
 ## Cosa è stato tolto
 

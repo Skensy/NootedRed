@@ -1,0 +1,136 @@
+// Run the production catalogue callbacks with independent callers and injected allocation failures.
+#include <atomic>
+#include <cassert>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+using UInt8 = uint8_t;
+using UInt32 = uint32_t;
+#define arrsize(array) (sizeof(array) / sizeof((array)[0]))
+#define OSDynamicCast(type, object) dynamic_cast<type*>(object)
+#define OSSafeReleaseNULL(object) delete object
+#define FunctionCast(type, function) (function)
+#define PANIC_COND(condition, ...) assert(!(condition))
+
+struct OSObject { virtual ~OSObject() = default; };
+struct OSString : OSObject {
+    std::string text;
+    explicit OSString(const char* value) : text(value) {}
+    bool isEqualTo(const char* other) const { return text == other; }
+};
+struct OSDictionary : OSObject {
+    OSString identifier;
+    explicit OSDictionary(const char* value) : identifier(value) {}
+    OSString* getObject(const char*) { return &identifier; }
+};
+
+struct OSArray {
+    std::vector<OSObject*> items;
+    inline static bool failCopy = false;
+    inline static OSArray* failMerge = nullptr;
+    inline static std::atomic<unsigned> scans{0};
+    UInt32 getCount() const { return static_cast<UInt32>(items.size()); }
+    OSObject* getObject(size_t i) const { ++scans; return items.at(i); }
+    static OSArray* withArray(const OSArray* input) { return failCopy ? nullptr : new OSArray(*input); }
+    bool merge(OSArray* other) {
+        if (other == failMerge) { return false; }
+        items.insert(items.end(), other->items.begin(), other->items.end());
+        return true;
+    }
+};
+
+struct Catalogue {
+    std::mutex lock;
+    std::condition_variable ready;
+    unsigned synchronize{0};
+    unsigned calls{0};
+    bool succeed{true};
+    std::set<OSObject*> installed;
+    static bool add(void* self, OSArray* input, bool match) {
+        assert(match);
+        auto& catalogue = *static_cast<Catalogue*>(self);
+        std::unique_lock<std::mutex> guard(catalogue.lock);
+        ++catalogue.calls;
+        catalogue.ready.notify_all();
+        catalogue.ready.wait(guard, [&] { return catalogue.calls >= catalogue.synchronize; });
+        if (!input || !catalogue.succeed) { return false; }
+        catalogue.installed.insert(input->items.begin(), input->items.end());
+        return true;
+    }
+};
+
+using AddDrivers = bool (*)(void*, OSArray*, bool);
+bool fbOnly = false;
+unsigned argumentReads = 0;
+bool checkKernelArgument(const char* arg) {
+    assert(std::string(arg) == "-NRedNoAccel");
+    ++argumentReads;
+    return fbOnly;
+}
+struct KernelPatcher {
+    struct RouteRequest { const char* symbol; AddDrivers hook; AddDrivers& original; };
+    static constexpr int KernelID = 0;
+    bool routeMultipleLong(int, RouteRequest* request, int) {
+        request->original = Catalogue::add;
+        return true;
+    }
+};
+struct DriverInjector {
+    AddDrivers orgAddDrivers{};
+    UInt8 targetDrivers{}, matchedDrivers{};
+    struct Driver { const char* identifier; OSArray* personalities; } drivers[4]{};
+    static DriverInjector& singleton() { static DriverInjector instance; return instance; }
+    void processPatcher(KernelPatcher&);
+    static bool wrapAddDrivers(void*, OSArray*, bool);
+};
+#include "driver-injector-callbacks.inc"
+
+int main() {
+    const char* ids[]{"fb", "audio", "accel", "hw"};
+    OSObject injected[5];
+    OSArray extras[]{{{&injected[0], &injected[1]}}, {{&injected[2]}}, {{&injected[3]}}, {{&injected[4]}}};
+    OSDictionary fb(ids[0]), audio(ids[1]), accel(ids[2]), hw(ids[3]);
+    auto& injector = DriverInjector::singleton();
+    for (size_t i = 0; i < 4; ++i) { injector.drivers[i] = {ids[i], &extras[i]}; }
+    KernelPatcher patcher;
+    injector.processPatcher(patcher);
+    Catalogue cat;
+    auto add = [&](OSArray* input) { return injector.wrapAddDrivers(&cat, input, true); };
+    assert(!add(nullptr));
+
+    OSArray matches{{&fb, &audio, &accel, &hw}};
+    OSArray::failCopy = true;
+    assert(add(&matches) && injector.matchedDrivers == 0);
+    OSArray::failCopy = false;
+    cat.succeed = false;
+    assert(!add(&matches) && injector.matchedDrivers == 0);
+    cat.succeed = true;
+    OSArray::failMerge = &extras[1];
+    assert(add(&matches) && injector.matchedDrivers == 0xD);
+    assert(cat.installed.count(&injected[2]) == 0);
+    OSArray::failMerge = nullptr;
+    assert(add(&matches) && injector.matchedDrivers == 0xF);
+    assert(matches.items.size() == 4 && cat.installed.size() == 9);
+    auto before = OSArray::scans.load();
+    assert(add(&matches) && OSArray::scans.load() == before && argumentReads == 1);
+
+    fbOnly = true;
+    injector.matchedDrivers = 0;
+    injector.processPatcher(patcher);
+    assert(injector.targetDrivers == 3 && argumentReads == 2);
+    Catalogue concurrent;
+    concurrent.synchronize = 2;
+    std::thread a([&] { assert(injector.wrapAddDrivers(&concurrent, &matches, true)); });
+    std::thread b([&] { assert(injector.wrapAddDrivers(&concurrent, &matches, true)); });
+    a.join();
+    b.join();
+    assert(matches.items.size() == 4 && injector.matchedDrivers == 3);
+    assert(concurrent.installed.size() == 7 && concurrent.installed.count(&injected[3]) == 0);
+    assert(concurrent.installed.count(&injected[4]) == 0);
+}

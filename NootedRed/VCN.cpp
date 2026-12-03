@@ -2,6 +2,7 @@
 #include <Headers/kern_api.hpp>
 #include <Headers/kern_iokit.hpp>
 #include <Headers/kern_util.hpp>
+#include <IOKit/IOLocks.h>
 #include <IOKit/pci/IOPCIDevice.h>
 #include <Kexts.hpp>
 #include <NRed.hpp>
@@ -46,7 +47,8 @@ namespace
                                        "IAMDHWChannel"};
     constexpr unsigned    lengths[] = {37, 35, 30, 28};
     UInt32                hardwareInitCount{0};
-    bool                  vp9BackendReady{false};
+    IOLock*               vp9PublicationLock{nullptr};
+    bool                  vp9BackendReady{false}, vp9Stopped{false}, vp9Published{false}, vp9CleanupPending{false};
 
     bool supported()
     {
@@ -76,16 +78,13 @@ namespace
         void remove(const char* key) { service->removeProperty(key); }
     };
 
-    void publishVP9Probe(void* self, bool started)
+    // Serialize the three related accelerator properties with start and fatal withdrawal.
+    VP9Probe::Status publishVP9Probe(void* self, bool started)
     {
         VP9ServiceSink sink{static_cast<IOService*>(self)};
-        bool           available;
-        do {
-            available         = __atomic_load_n(&vp9BackendReady, __ATOMIC_ACQUIRE);
-            const auto status = VP9Probe::publish(sink, started && VCN::ready() && available);
-            NRed::singleton().setProp32(VP9Probe::StatusKey, status);
-        }
-        while (available != __atomic_load_n(&vp9BackendReady, __ATOMIC_ACQUIRE));
+        const auto status = VP9Probe::publish(sink, started && VCN::ready() && vp9BackendReady && !vp9Stopped);
+        NRed::singleton().setProp32(VP9Probe::StatusKey, status);
+        return status;
     }
 
     bool acceleratorStart(void* self, IOService* provider)
@@ -110,7 +109,12 @@ namespace
         const auto result = original(self, provider);
         NRed::singleton().setProp32("NRedVCNAcceleratorStarted", result);
         if (!result && !engineAllocated) { __atomic_store_n(&loadCompleted, false, __ATOMIC_RELEASE); }
-        publishVP9Probe(self, result);
+        if (vp9PublicationLock) {
+            IOLockLock(vp9PublicationLock);
+            const auto status = publishVP9Probe(self, result);
+            __atomic_store_n(&vp9Published, status == VP9Probe::Published, __ATOMIC_RELEASE);
+            IOLockUnlock(vp9PublicationLock);
+        }
         return result;
     }
 
@@ -299,30 +303,54 @@ namespace
 
 }    // namespace
 
-void VCN::setVP9Ready(const bool available)
+bool VCN::setVP9Ready(const bool available)
 {
-    if (!requested) { return; }
-    const bool previous = __atomic_exchange_n(&vp9BackendReady, available, __ATOMIC_ACQ_REL);
-    if (previous == available) { return; }
+    if (!requested || !vp9PublicationLock) { return false; }
+    if (available && __atomic_load_n(&vp9Published, __ATOMIC_ACQUIRE)) { return true; }
+    IOLockLock(vp9PublicationLock);
+    if (!available && !vp9Stopped) {
+        vp9Stopped = true;
+        vp9CleanupPending = true;
+        __atomic_store_n(&vp9Published, false, __ATOMIC_RELEASE);
+    }
+    const bool desired = available && !vp9Stopped;
+    if ((vp9Stopped && !vp9CleanupPending) || (desired && __atomic_load_n(&vp9Published, __ATOMIC_RELAXED))) {
+        IOLockUnlock(vp9PublicationLock);
+        return desired;
+    }
+    vp9BackendReady = desired;
     auto* matching = IOService::serviceMatching("AMDRadeonX5000_AMDGraphicsAccelerator");
     auto* services = matching ? IOService::getMatchingServices(matching) : nullptr;
     OSSafeReleaseNULL(matching);
-    if (!services) { return; }
-    while (auto* service = OSDynamicCast(IOService, services->getNextObject())) {
-        auto* pci = OSDynamicCast(IOPCIDevice, service->getProvider());
-        if (pci && WIOKit::readPCIConfigValue(pci, WIOKit::kIOPCIConfigVendorID) == 0x1002
-            && WIOKit::readPCIConfigValue(pci, WIOKit::kIOPCIConfigDeviceID) == NRed::singleton().getDeviceID())
-        {
-            publishVP9Probe(service, true);
+    bool found{false}, ok{true};
+    if (services) {
+        while (auto* object = services->getNextObject()) {
+            auto* service = OSDynamicCast(IOService, object);
+            auto* pci = service ? OSDynamicCast(IOPCIDevice, service->getProvider()) : nullptr;
+            if (pci && WIOKit::readPCIConfigValue(pci, WIOKit::kIOPCIConfigVendorID) == 0x1002
+                && WIOKit::readPCIConfigValue(pci, WIOKit::kIOPCIConfigDeviceID) == NRed::singleton().getDeviceID()) {
+                found = true;
+                const auto status = publishVP9Probe(service, true);
+                ok &= status == (desired ? VP9Probe::Published : VP9Probe::NotEligible);
+            }
         }
+        services->release();
     }
-    services->release();
+    if (!desired && found && ok) { vp9CleanupPending = false; }
+    const bool published = found && ok && desired;
+    __atomic_store_n(&vp9Published, published, __ATOMIC_RELEASE);
+    if (published) { NRed::singleton().setProp32("NRedVP9State", 2); }
+    IOLockUnlock(vp9PublicationLock);
+    return published;
 }
 
 void VCN::init()
 {
     requested = checkKernelArgument("-NRedVideoFix");
-    if (requested) { lilu.onKextLoadForce(&x6000); }
+    if (requested) {
+        if (!vp9PublicationLock) { vp9PublicationLock = IOLockAlloc(); }
+        lilu.onKextLoadForce(&x6000);
+    }
 }
 bool VCN::ready()
 {

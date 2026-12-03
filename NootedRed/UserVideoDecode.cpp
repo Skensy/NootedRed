@@ -3,6 +3,7 @@
 #include <IOKit/IOLib.h>
 #include <NRed.hpp>
 #include <PenguinWizardry/KernelVersion.hpp>
+#include <PenguinWizardry/New.hpp>
 #include <UserPatchCoordinator.hpp>
 #include <UserPatchMapGate.hpp>
 #include <UserPatchMemory.hpp>
@@ -84,7 +85,7 @@ namespace
     struct Published
     {
         UInt64 uuid[4], matched, reads, path, planState, ledgerState, planner;
-        UInt64 fvrcDecode, fvrcDecodeCold;
+        UInt64 fvrcDecode, fvrcDecodeCold, applied, admission;
     } published{};
     // 调用方持有 guardLock；每个存活 map 保留独立状态，销毁时释放。
     class VideoLedger
@@ -92,66 +93,94 @@ namespace
         struct Entry
         {
             UInt64               map;
-            VPF::FeatureId       feature;
             VPF::CapabilityState state;
             Entry*               next;
+            UInt64               rejectedVP9Base;
+            UInt8                rejectedVP9UUID[16];
         };
-        Entry* entries{nullptr};
+        static constexpr UInt32 BucketCount = 256;
+        Entry* buckets[BucketCount]{};
+
+        static UInt32 bucket(UInt64 map)
+        {
+            // Mix all address bits, including page-aligned map addresses.
+            map ^= map >> 33;
+            map *= 0xff51afd7ed558ccdULL;
+            return static_cast<UInt32>(map >> 56);
+        }
+
+        Entry* find(UInt64 map) const
+        {
+            for (auto* entry = buckets[bucket(map)]; entry; entry = entry->next) {
+                if (entry->map == map) { return entry; }
+            }
+            return nullptr;
+        }
 
     public:
-        VideoLedger()                              = default;
-        VideoLedger(const VideoLedger&)            = delete;
+        VideoLedger() = default;
+        VideoLedger(const VideoLedger&) = delete;
         VideoLedger& operator=(const VideoLedger&) = delete;
         ~VideoLedger() { clear(); }
 
-        VPF::CapabilityState state(const UInt64 map, const VPF::FeatureId feature) const
+        VPF::CapabilityState state(UInt64 map, VPF::FeatureId feature) const
         {
-            for (auto* entry = entries; entry; entry = entry->next) {
-                if (entry->map == map && entry->feature == feature) { return entry->state; }
-            }
-            return VPF::CapabilityState::Disabled;
+            const auto* entry = feature == VPF::FeatureId::Vcn2Decode ? find(map) : nullptr;
+            return entry ? entry->state : VPF::CapabilityState::Disabled;
         }
 
-        bool set(const UInt64 map, const VPF::FeatureId feature, const VPF::CapabilityState target)
+        bool set(UInt64 map, VPF::FeatureId feature, VPF::CapabilityState target)
         {
-            if (!map) { return false; }
-            for (auto* entry = entries; entry; entry = entry->next) {
-                if (entry->map == map && entry->feature == feature) {
-                    if (!VPF::canTransition(entry->state, target)) { return false; }
-                    entry->state = target;
-                    return true;
-                }
+            if (!map || feature != VPF::FeatureId::Vcn2Decode) { return false; }
+            if (auto* entry = find(map)) {
+                if (!VPF::canTransition(entry->state, target)) { return false; }
+                entry->state = target;
+                return true;
             }
             if (!VPF::canTransition(VPF::CapabilityState::Disabled, target)) { return false; }
             auto* entry = IONew(Entry, 1);
             if (!entry) { return false; }
-            // IONew 不调用构造函数，必须完整初始化后才能发布。
-            *entry  = {map, feature, target, entries};
-            entries = entry;
+            auto& first = buckets[bucket(map)];
+            *entry = {map, target, first, 0, {}};
+            first = entry;
             return true;
         }
 
-        void removeMap(const UInt64 map)
+        bool rejectedVP9(UInt64 map, UInt64 base, const UInt8* uuid) const
         {
-            auto** link = &entries;
-            while (*link) {
+            const auto* entry = find(map);
+            return entry && base && entry->rejectedVP9Base == base && memcmp(entry->rejectedVP9UUID, uuid, 16) == 0;
+        }
+
+        bool rejectVP9(UInt64 map, UInt64 base, const UInt8* uuid)
+        {
+            auto* entry = find(map);
+            if (!entry) { return false; }
+            entry->rejectedVP9Base = base;
+            memcpy(entry->rejectedVP9UUID, uuid, 16);
+            return true;
+        }
+
+        void removeMap(UInt64 map)
+        {
+            for (auto** link = &buckets[bucket(map)]; *link; link = &(*link)->next) {
                 auto* entry = *link;
                 if (entry->map == map) {
                     *link = entry->next;
                     IODelete(entry, Entry, 1);
-                }
-                else {
-                    link = &entry->next;
+                    return;
                 }
             }
         }
 
         void clear()
         {
-            while (entries) {
-                auto* entry = entries;
-                entries     = entry->next;
-                IODelete(entry, Entry, 1);
+            for (auto& first : buckets) {
+                while (first) {
+                    auto* entry = first;
+                    first = entry->next;
+                    IODelete(entry, Entry, 1);
+                }
             }
         }
     };
@@ -483,7 +512,7 @@ namespace
     static_assert(sizeof(SavedRow) == UserVideoDecodeData::MaxPatchSize);
     struct TransactionState
     {
-        UserVideoDecodeData::Patch selected[PatchCount]{}, install[Capacity]{};
+        UserVideoDecodeData::Patch selected[PatchCount], install[Capacity];
         VPF::VerifiedPatchPlan     decodePlan{}, installPlan{};
         VPF::PlannerResult         planner{};
         UserVideoDecodeResolver::RDDPlan rdd{};
@@ -498,12 +527,15 @@ namespace
         TransactionState* state{nullptr};
         TransactionBuffer()
         {
-            state = IONew(TransactionState, 1);
-            if (state) { memset(state, 0, sizeof(*state)); }
+            auto* storage = IONew(TransactionState, 1);
+            if (storage) { state = new (storage) TransactionState; }
         }
         ~TransactionBuffer()
         {
-            if (state) { IODelete(state, TransactionState, 1); }
+            if (state) {
+                state->~TransactionState();
+                IODelete(state, TransactionState, 1);
+            }
         }
     };
     struct SavedBuffer
@@ -574,22 +606,38 @@ namespace
         constexpr UInt32 MaxPages = MaxSites * 2;
         static_assert(PageCount <= MaxPages);
 
-        enum class State : UInt32
+        using Plan = UserVP9DecodeResolver::Plan;
+        struct CacheSlot
         {
-            Off,
-            Resolving,
-            Ready,
-            Rejected,
-            Failed
+            UInt64 base, lastUse;
+            UInt8 uuid[16];
+            Plan* plan;
+            UInt32 users;
+            bool resolving;
         };
-        IOLock*                      lock{nullptr};
-        State                        state{State::Off};
-        UInt64                       resolvedBase{0};
-        UInt8                        resolvedUUID[16]{};
-        UserVP9DecodeResolver::Plan* plan{nullptr};
-        UInt32                       appliedCount{0}, alreadyCount{0};
+        IOLock* lock{nullptr};
+        CacheSlot slots[4]{};
+        UInt64 clock{0};
+        bool writesStopped{false};
+        UInt32 appliedCount{0}, alreadyCount{0};
 
         void publishState(const UInt32 value) { NRed::singleton().setProp32("NRedVP9State", value); }
+
+        struct PlanLease
+        {
+            CacheSlot* slot{nullptr};
+            PlanLease() = default;
+            PlanLease(const PlanLease&) = delete;
+            PlanLease& operator=(const PlanLease&) = delete;
+            ~PlanLease()
+            {
+                if (slot) {
+                    IOLockLock(lock);
+                    --slot->users;
+                    IOLockUnlock(lock);
+                }
+            }
+        };
 
         struct Workspace
         {
@@ -601,6 +649,7 @@ namespace
         struct ProofPlan
         {
             UInt64 base;
+            const Plan* plan;
             struct Site
             {
                 UInt64       address;
@@ -616,65 +665,99 @@ namespace
             }
         };
 
-        void settle(UserPatchCoordinator::Participant* participant, const UInt64 base)
+        void settle(UserPatchCoordinator::Participant* participant, UInt64 base, const Plan* plan)
         {
-            if (participant) { UserPatchCoordinator::settlePatched(*participant, ProofPlan{base}); }
+            if (participant) { UserPatchCoordinator::settlePatched(*participant, ProofPlan{base, plan}); }
         }
 
-        // 同一启动内仅复用相同 UUID 和基址的已核验计划。
         enum class Resolution { Matched, Retry, Rejected };
 
-        Resolution resolved(const UInt64 base, const UInt8* uuid)
+        // Pin ready plans until the caller finishes validating and writing its own private pages.
+        Resolution resolved(UInt64 base, const UInt8* uuid, PlanLease& lease)
         {
             IOLockLock(lock);
-            if (state == State::Ready) {
-                const bool same = resolvedBase == base && memcmp(resolvedUUID, uuid, sizeof(resolvedUUID)) == 0;
-                IOLockUnlock(lock);
-                return same ? Resolution::Matched : Resolution::Rejected;
+            CacheSlot* candidate = nullptr;
+            for (auto& slot : slots) {
+                if (slot.base == base && memcmp(slot.uuid, uuid, sizeof(slot.uuid)) == 0) {
+                    if (slot.resolving) { IOLockUnlock(lock); return Resolution::Retry; }
+                    ++slot.users;
+                    slot.lastUse = ++clock;
+                    lease.slot = &slot;
+                    IOLockUnlock(lock);
+                    return Resolution::Matched;
+                }
+                if (!slot.users && (!candidate || slot.lastUse < candidate->lastUse)) { candidate = &slot; }
             }
-            if (state != State::Off || !plan) {
-                const auto result = state == State::Resolving ? Resolution::Retry : Resolution::Rejected;
-                IOLockUnlock(lock);
-                return result;
-            }
-            state = State::Resolving;
+            if (!candidate) { IOLockUnlock(lock); return Resolution::Retry; }
+            candidate->base = base;
+            memcpy(candidate->uuid, uuid, sizeof(candidate->uuid));
+            candidate->users = 1;
+            candidate->resolving = true;
+            candidate->lastUse = ++clock;
             IOLockUnlock(lock);
 
-            auto* scan = IONew(UInt8, UserSharedCache::Input::ScanSize);
-            bool  ok{false}, retry{true};
+            auto* plan = candidate->plan;
+            if (!plan) { plan = IONew(Plan, 1); }
+            auto* scan = plan ? IONew(UInt8, UserSharedCache::Input::ScanSize) : nullptr;
+            Resolution result = Resolution::Retry;
             if (scan) {
                 memset(plan, 0, sizeof(*plan));
                 UserSharedCache::Input input{readUser, {}};
                 input.scanBuffer = scan;
-                ok               = UserVP9DecodeResolver::resolve(input, base, *plan, darwinMajor);
-                retry = input.readError;
+                if (UserVP9DecodeResolver::resolve(input, base, *plan, darwinMajor)) { result = Resolution::Matched; }
+                else if (!input.readError && !input.failed) { result = Resolution::Rejected; }
                 IODelete(scan, UInt8, UserSharedCache::Input::ScanSize);
             }
             IOLockLock(lock);
-            state        = ok ? State::Ready : (retry ? State::Off : State::Rejected);
-            resolvedBase = ok ? base : 0;
-            if (ok) { memcpy(resolvedUUID, uuid, sizeof(resolvedUUID)); }
-            publishState(ok ? 2 : (retry ? 1 : 3));
+            candidate->plan = plan;
+            candidate->resolving = false;
+            if (result == Resolution::Matched) {
+                lease.slot = candidate;
+            }
+            else {
+                candidate->base = 0;
+                candidate->lastUse = 0;
+                candidate->users = 0;
+            }
             IOLockUnlock(lock);
-            if (!ok) { SYSLOG("UserVideoDecode", "VP9: cache not verified, backend not installed"); }
-            return ok ? Resolution::Matched : (retry ? Resolution::Retry : Resolution::Rejected);
+            return result;
         }
 
         void install(vm_map_t map, const UInt64 base, const UInt8* uuid, UserPatchCoordinator::Participant* participant)
         {
-            if (!lock || !plan) { return; }
             if (participant) { participant->outcome = UserPatchCoordinator::Outcome::Pending; }
-            const auto resolution = resolved(base, uuid);
-            if (resolution != Resolution::Matched) {
-                if (resolution == Resolution::Rejected) { VCN::setVP9Ready(false); }
+            if (!lock || !guardLock || !base) { return; }
+            if (__atomic_load_n(&writesStopped, __ATOMIC_ACQUIRE)) {
+                VCN::setVP9Ready(false);
                 return;
             }
+            const auto mapKey = reinterpret_cast<UInt64>(map);
+            IOLockLock(guardLock);
+            const bool rejected = videoLedger.rejectedVP9(mapKey, base, uuid);
+            IOLockUnlock(guardLock);
+            if (rejected) {
+                if (participant) { participant->outcome = UserPatchCoordinator::Outcome::Idle; }
+                return;
+            }
+
+            PlanLease lease;
+            const auto resolution = resolved(base, uuid, lease);
+            if (resolution != Resolution::Matched) {
+                if (resolution == Resolution::Rejected) {
+                    IOLockLock(guardLock);
+                    const bool recorded = videoLedger.rejectVP9(mapKey, base, uuid);
+                    IOLockUnlock(guardLock);
+                    if (recorded && participant) { participant->outcome = UserPatchCoordinator::Outcome::Idle; }
+                }
+                return;
+            }
+            const auto* plan = lease.slot->plan;
             auto* work = IONew(Workspace, 1);
             if (!work) {
                 error(KERN_RESOURCE_SHORTAGE);
                 return;
             }
-            memset(work, 0, sizeof(*work));
+            memset(work->pages, 0, sizeof(work->pages));
             const auto siteCount = plan->count;
             UInt32 pageCount{0}, originals{0}, patched{0};
             bool   valid{true};
@@ -704,7 +787,6 @@ namespace
             if (!valid || (originals != siteCount && patched != siteCount)) {
                 // Stato misto o byte sconosciuti: non si tocca nulla.
                 NRed::singleton().setProp32("NRedVP9Mixed", 1);
-                VCN::setVP9Ready(false);
                 IODelete(work, Workspace, 1);
                 return;
             }
@@ -714,15 +796,13 @@ namespace
                     executable = executablePage(map, work->pages[p].address);
                 }
                 if (executable) {
-                    settle(participant, base);
-                    VCN::setVP9Ready(true);
-                    NRed::singleton().setProp32("NRedVTDecoderAdmissionRevision", 1);
+                    if (VCN::setVP9Ready(true)) { settle(participant, base, plan); }
+                    publish(published.admission, "NRedVTDecoderAdmissionRevision", 1);
                     const auto count = __atomic_fetch_add(&alreadyCount, 1U, __ATOMIC_RELAXED);
                     if (count < 16) { NRed::singleton().setProp32("NRedVP9Already", count + 1); }
                 }
                 else {
                     NRed::singleton().setProp32("NRedVP9Region", 1);
-                    VCN::setVP9Ready(false);
                 }
                 IODelete(work, Workspace, 1);
                 return;
@@ -732,7 +812,7 @@ namespace
                 VPF::SharedRegionTransaction<ExecutorOps, UserVideoDecodeData::Patch, UserPatchMemory::Page, MaxPatchSize>;
             Executor executor(ops, base, plan->patches, siteCount,
                               reinterpret_cast<UInt8(*)[MaxPatchSize]>(work->saved), work->pages, pageCount, 0);
-            const auto committed = executor.commit([] { return true; });
+            const auto committed = executor.commit([] { return !__atomic_load_n(&writesStopped, __ATOMIC_ACQUIRE); });
             IODelete(work, Workspace, 1);
             if (committed.status != VPF::TransactionStatus::Installed) {
                 NRed::singleton().setProp32("NRedVP9CommitStatus", static_cast<UInt32>(committed.status));
@@ -745,19 +825,15 @@ namespace
                     return;
                 }
                 if (!committed.recovered()) { NRed::singleton().setProp32("NRedVP9Rollback", 1); }
+                __atomic_store_n(&writesStopped, true, __ATOMIC_RELEASE);
                 VCN::setVP9Ready(false);
-                // Un errore di scrittura disattiva VP9 per il resto dell'avvio.
-                IOLockLock(lock);
-                state = State::Failed;
-                IOLockUnlock(lock);
                 publishState(4);
                 SYSLOG("UserVideoDecode", "VP9: commit failed status=%u", static_cast<UInt32>(committed.status));
                 return;
             }
             const auto count = __atomic_fetch_add(&appliedCount, 1U, __ATOMIC_RELAXED);
-            settle(participant, base);
-            VCN::setVP9Ready(true);
-            NRed::singleton().setProp32("NRedVTDecoderAdmissionRevision", 1);
+            if (VCN::setVP9Ready(true)) { settle(participant, base, plan); }
+            publish(published.admission, "NRedVTDecoderAdmissionRevision", 1);
             if (count < 16) { NRed::singleton().setProp32("NRedVP9Applied", count + 1); }
         }
 
@@ -784,13 +860,6 @@ namespace
             return result;
         }
         using namespace UserVideoDecodeData;
-        TransactionBuffer transaction;
-        if (!transaction.state) {
-            error(KERN_RESOURCE_SHORTAGE);
-            return result;
-        }
-        UInt32      patchCount      = static_cast<UInt32>(PatchCount);
-        auto*       selectedPatches = transaction.state->selected;
         UInt64      base{0};
         UInt8       header[104];
         static_assert(sizeof(header) == UserPatchCoordinator::HeaderSize);
@@ -828,13 +897,6 @@ namespace
             stage(Stage::CacheMismatch, fairPlayPID);
             return result;
         }
-        DynamicBuffer dynamicBuffer;
-        auto&         input = transaction.state->input;
-        if (shared && coordinated->videoDirectory.tableRead && coordinated->videoDirectory.cache.address == base) {
-            static_cast<UserSharedCache::ImageDirectory&>(input) = coordinated->videoDirectory;
-        }
-        input.reader        = readUser;
-        input.scanBuffer    = transaction.state->scan;
         const auto major    = currentKernelVersion().major();
         const auto mask     = darwinMask(major);
         const auto deviceID = NRed::singleton().getDeviceID();
@@ -843,6 +905,20 @@ namespace
             stage(Stage::NoMap, fairPlayPID);
             return result;
         }
+        TransactionBuffer transaction;
+        if (!transaction.state) {
+            error(KERN_RESOURCE_SHORTAGE);
+            return result;
+        }
+        UInt32 patchCount = static_cast<UInt32>(PatchCount);
+        auto* selectedPatches = transaction.state->selected;
+        DynamicBuffer dynamicBuffer;
+        auto&         input = transaction.state->input;
+        if (shared && coordinated->videoDirectory.tableRead && coordinated->videoDirectory.cache.address == base) {
+            static_cast<UserSharedCache::ImageDirectory&>(input) = coordinated->videoDirectory;
+        }
+        input.reader        = readUser;
+        input.scanBuffer    = transaction.state->scan;
         const auto        mapKey = reinterpret_cast<UInt64>(map);
         MappingProbeState probeState{map, queryRegion};
         if (!dynamicBuffer.plan) {
@@ -1043,7 +1119,7 @@ namespace
         else {
             VP9::install(map, base, &header[88], coordinated ? &coordinated->vp9 : nullptr);
         }
-        NRed::singleton().setProp32("NRedVCNUserDynamicApplied", 1);
+        publish(published.applied, "NRedVCNUserDynamicApplied", 1);
         if (process != nullptr) {
             const auto pid = proc_pid(process);
             char       name[32]{};
@@ -1234,7 +1310,7 @@ void UserVideoDecode::init(KernelPatcher& patcher)
     }
     NRed::singleton().setProp32("NRedVCNVPFLifecycle", 1);
     NRed::singleton().setProp32("NRedVCNVPFLifecycleRevision", 2);
-    NRed::singleton().setProp32("NRedVCNVideoLedgerRevision", 2);
+    NRed::singleton().setProp32("NRedVCNVideoLedgerRevision", 3);
     KernelPatcher::RouteRequest request{"_shared_region_check_np", wrappedSharedRegionCheck, originalCheck};
     if (!patcher.routeMultipleLong(KernelPatcher::KernelID, &request, 1)) {
         patcher.clearError();
@@ -1245,8 +1321,7 @@ void UserVideoDecode::init(KernelPatcher& patcher)
     devicePatches = candidates;
     NRed::singleton().setProp32("NRedVCNUserEnabled", 1);
     if (!VP9::lock) { VP9::lock = IOLockAlloc(); }
-    if (VP9::lock && !VP9::plan) { VP9::plan = IONew(UserVP9DecodeResolver::Plan, 1); }
-    VP9::publishState(VP9::plan ? 1 : 6);
+    VP9::publishState(VP9::lock ? 1 : 6);
     NRed::singleton().setProp32("NRedVCNUserMapGateRevision", 1);
     NRed::singleton().setProp32("NRedVCNRegionQueryVersion", 1);
     // FairPlay 诊断只在视频 Hook 安装成功后发布。

@@ -14,7 +14,8 @@ sys.path.insert(0, str(ROOT / 'tools/vpf'))
 import plan_dump
 import schema
 
-LEGACY_REVISION = '6fb1aa6'
+# First unified Sequoia/Tahoe resolver that understands the relocated Sequoia sections in the fixture.
+LEGACY_REVISION = 'a183621'
 
 
 def _compiler() -> list[str]:

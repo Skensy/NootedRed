@@ -161,6 +161,12 @@ namespace UserPhaseTiming
         return value;
     }
 
+    UInt8& publishingFlag()
+    {
+        static UInt8 value{0};
+        return value;
+    }
+
 }    // namespace UserPhaseTiming
 
 namespace UserPatchCoordinator

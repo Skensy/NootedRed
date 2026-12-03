@@ -59,7 +59,7 @@ template<class T>void settlePatched(Participant& p,const T& plan){p.outcome=Outc
 ''' + preamble[end:]
     preamble = preamble.replace('assert(strcmp(s,"-NRedVideoFix")==0||strcmp(s,"-NRedNoFVRC")==0);',
                                 'if(strcmp(s,"-NRedRejectTrace")==0)return false;assert(strcmp(s,"-NRedVideoFix")==0||strcmp(s,"-NRedNoFVRC")==0);')
-    preamble = preamble.replace('bool allocated(){return active;}', 'static bool vp9Ready=false;bool allocated(){return active;}void setVP9Ready(bool v){vp9Ready=v;}')
+    preamble = preamble.replace('bool allocated(){return active;}', 'static bool vp9Ready=false;bool allocated(){return active;}bool setVP9Ready(bool v){vp9Ready=v;return v;}')
     preamble = preamble.replace('#include "UserVideoDecodeData.hpp"', '#include <vector>\n#include "UserVideoDecodeData.hpp"\n#include "UserVideoDecodeResolver.hpp"')
     preamble += '#include "user-cache-dynamic.hpp"\n'
     preamble = preamble.replace('#define IONew(T,N) (new T[N])\n#define IODelete(P,T,N) delete[] P', r'''
@@ -119,6 +119,7 @@ namespace UserPhaseTiming {
 UInt8& enabledFlag(){static UInt8 f=0;return f;}
 Slot* slots(){static Slot v[PhaseCount]{};return v;}
 UInt32& publishTicket(){static UInt32 n=0;return n;}
+UInt8& publishingFlag(){static UInt8 f=0;return f;}
 }
 BODY
 static int original(proc_t,SharedRegionCheckArgs*,int* value){assert(liveTransactions==0&&liveDynamicPlans==0);*value=123;return 0;}
@@ -211,7 +212,7 @@ int main(){
   flag=true;KernelPatcher enabled;UserVideoDecode::init(enabled);
   assert(enabled.routes==2&&properties.at("NRedVCNUserEnabled")==1);
   assert(properties.at("NRedDRMVideoRevision")==5);
-  assert(properties.at("NRedVP9State")==1&&VP9::lock&&VP9::plan);
+  assert(properties.at("NRedVP9State")==1&&VP9::lock);
   assert(devicePatches==(major==23?INIT_SONOMA::findDevice(0x1638):
                          major==24?INIT_SEQUOIA::findDevice(0x1638):INIT_TAHOE::findDevice(0x1638)));
   for(unsigned device:{0x15D8U,0x15DDU,0xFFFF1638U}){
@@ -328,15 +329,17 @@ int main(){
         begin = harness.index('int main(){')
         harness = harness[:begin] + r'''
 #include "vp9-cache-dynamic.hpp"
+#include <future>
+#include <thread>
 template<class Images,class Functions,class Sections,class Slots>
 static void checkVP9Install(unsigned major,const Images& images,const Functions& functions,const Sections& sections,
                             const Slots& slots){
- VP9::state=VP9::State::Off;VCN::vp9Ready=false;properties.clear();
+ VP9::writesStopped=false;VCN::vp9Ready=false;properties.clear();
  Version::majorValue=major;NRed::device=0x1638;
  flag=false;KernelPatcher disabled;UserVideoDecode::init(disabled);
- assert(disabled.routes==0&&!VP9::lock&&!VP9::plan&&!properties.contains("NRedVP9State"));
+ assert(disabled.routes==0&&!VP9::lock&&!properties.contains("NRedVP9State"));
  flag=true;KernelPatcher enabled;UserVideoDecode::init(enabled);
- assert(enabled.routes==2&&VP9::lock&&VP9::plan&&properties.at("NRedVP9State")==1);
+ assert(enabled.routes==2&&VP9::lock&&properties.at("NRedVP9State")==1);
  setup(0x1638);vp9Cache(images,functions,sections,slots);cleanBlocks=blocks;
  static UserVP9DecodeResolver::Plan resolved;
  UserSharedCache::Input input{reader,{}};UInt8 scan[UserSharedCache::Input::ScanSize];input.scanBuffer=scan;
@@ -344,6 +347,20 @@ static void checkVP9Install(unsigned major,const Images& images,const Functions&
  pages(resolved.patches,resolved.count);
  UInt8 uuid[16];assert(reader(base+88,uuid,16)==0);
  auto initial=blocks;
+ const auto& binding=slots[0];UInt8 field[4];UInt64 table;
+ const auto fieldAddress=functionAddresses[binding.constructor]+binding.field;
+ assert(reader(fieldAddress,field,4)==0&&UserCacheResolver::relativeTarget(fieldAddress,0,field,table));
+ auto* firstRejectedMap=reinterpret_cast<vm_map_t>(77);
+ assert(prepareLedger(reinterpret_cast<UInt64>(firstRejectedMap)));
+ word64(table+binding.slot,0);
+ UserPatchCoordinator::Participant initialReject;
+ VP9::install(firstRejectedMap,base,uuid,&initialReject);
+ assert(initialReject.outcome==UserPatchCoordinator::Outcome::Idle&&!VCN::vp9Ready&&!writes);
+ blocks=initial;
+ UserPatchCoordinator::Participant temporary;
+ failedRead=base;VP9::install(map(nullptr),base,uuid,&temporary);failedRead=0;
+ assert(temporary.outcome==UserPatchCoordinator::Outcome::Pending&&!writes);
+ removeLedgerMap(firstRejectedMap);
  UserPatchCoordinator::Participant first;
  failedProtect=1;
  VP9::install(map(nullptr),base,uuid,&first);
@@ -359,10 +376,12 @@ static void checkVP9Install(unsigned major,const Images& images,const Functions&
  VP9::install(map(nullptr),base,uuid,&retry);
  assert(retry.outcome==UserPatchCoordinator::Outcome::Pending&&VCN::vp9Ready&&writes==after);
  failVP9Workspace=false;
- VP9::state=VP9::State::Resolving;
+ auto* cached=static_cast<VP9::CacheSlot*>(nullptr);
+ for(auto& slot:VP9::slots)if(slot.base==base&&!memcmp(slot.uuid,uuid,16))cached=&slot;
+ assert(cached);cached->resolving=true;
  VP9::install(map(nullptr),base,uuid,&retry);
  assert(retry.outcome==UserPatchCoordinator::Outcome::Pending&&VCN::vp9Ready&&writes==after);
- VP9::state=VP9::State::Ready;
+ cached->resolving=false;
  auto installedBlocks=blocks;
  blocks=initial;failedProtect=protects+1;
  VP9::install(map(nullptr),base,uuid,&retry);
@@ -375,21 +394,57 @@ static void checkVP9Install(unsigned major,const Images& images,const Functions&
  put(base+site.offset+site.size-1,&corrupt,1);
  UserPatchCoordinator::Participant mixed;
  VP9::install(map(nullptr),base,uuid,&mixed);
- assert(mixed.outcome==UserPatchCoordinator::Outcome::Pending&&!VCN::vp9Ready&&writes==after);
+ assert(mixed.outcome==UserPatchCoordinator::Outcome::Pending&&VCN::vp9Ready&&writes==after);
  put(base+site.offset,site.patched,site.size);
- uuid[0]^=1;UserPatchCoordinator::Participant foreign;
- VP9::install(map(nullptr),base,uuid,&foreign);
- assert(foreign.outcome==UserPatchCoordinator::Outcome::Pending&&!VCN::vp9Ready&&writes==after);
- // 同一已解析配置恢复干净页面：部分写入必须回滚，并停止本次启动的 VP9 写入。
+ // A second identity must resolve and verify its own image. A local structural failure
+ // in another map cannot revoke the already installed accelerator capability.
+ UInt8 otherUUID[16];memcpy(otherUUID,uuid,16);otherUUID[0]^=1;
+ auto* secondMap=reinterpret_cast<vm_map_t>(3);
+ assert(prepareLedger(reinterpret_cast<UInt64>(secondMap)));
+ blocks=initial;put(base+88,otherUUID,16);
+ word64(table+binding.slot,0);
+ UserPatchCoordinator::Participant foreign;
+ VP9::install(secondMap,base,otherUUID,&foreign);
+ assert(foreign.outcome==UserPatchCoordinator::Outcome::Idle&&VCN::vp9Ready&&writes==after);
+ blocks=initial;put(base+88,otherUUID,16);
+ VP9::install(secondMap,base,otherUUID,&foreign);
+ assert(foreign.outcome==UserPatchCoordinator::Outcome::Idle&&writes==after);
+ removeLedgerMap(secondMap);assert(prepareLedger(reinterpret_cast<UInt64>(secondMap)));
+ VP9::install(secondMap,base,otherUUID,&foreign);
+ assert(foreign.outcome==UserPatchCoordinator::Outcome::Patched&&VCN::vp9Ready);
+ assert(!memcmp(cached->uuid,uuid,16));
+ removeLedgerMap(secondMap);
+ // Hold an A lease on another thread while rotating more identities than the cache can retain.
+ std::promise<void> pinned,release;
+ auto allowRelease=release.get_future();
+ std::thread worker([&]{
+    VP9::PlanLease lease;
+    assert(VP9::resolved(base,uuid,lease)==VP9::Resolution::Matched);
+    const auto* held=lease.slot->plan;
+    pinned.set_value();
+    allowRelease.wait();
+    assert(lease.slot==cached&&held==lease.slot->plan&&held->count==resolved.count);
+ });
+ pinned.get_future().wait();
+ blocks=initial;
+ for(unsigned i=1;i<=6;++i) {
+    UInt8 rotating[16];memcpy(rotating,uuid,16);rotating[1]^=i;
+    put(base+88,rotating,16);
+    VP9::PlanLease fresh;
+    assert(VP9::resolved(base,rotating,fresh)==VP9::Resolution::Matched);
+    assert(fresh.slot!=cached);
+ }
+ release.set_value();worker.join();
+ VP9::PlanLease differentBase;
+ assert(VP9::resolved(base+0x1000,uuid,differentBase)!=VP9::Resolution::Matched&&!differentBase.slot);
  blocks=initial;failWrite=writes+1;UserPatchCoordinator::Participant failed;
- VP9::install(map(nullptr),base,VP9::resolvedUUID,&failed);
+ VP9::install(map(nullptr),base,uuid,&failed);
  assert(failed.outcome==UserPatchCoordinator::Outcome::Pending&&blocks==initial&&!VCN::vp9Ready);
- assert(VP9::state==VP9::State::Failed);rx();
- IODelete(VP9::plan,UserVP9DecodeResolver::Plan,1);
- VP9::plan=nullptr;
+ assert(VP9::writesStopped);rx();
+ for(auto& slot:VP9::slots){assert(!slot.users);if(slot.plan)IODelete(slot.plan,UserVP9DecodeResolver::Plan,1);slot={};}
  IOLockFree(VP9::lock);
  VP9::lock=nullptr;
- printf("PASS VP9 install Darwin %u: %u proof sites, retry, mixed/UUID rejection, rollback\n",major,resolved.count);
+ printf("PASS VP9 install Darwin %u: %u proof sites, first-map rejection, second cache, concurrent eviction, retry and rollback\n",major,resolved.count);
 }
 int main(){
  namespace Sonoma=UserVP9DecodeSonomaData;

@@ -41,6 +41,8 @@ DriverInjector& DriverInjector::singleton() { return moduleInstance; }
 
 void DriverInjector::processPatcher(KernelPatcher& patcher)
 {
+    const auto count = checkKernelArgument("-NRedNoAccel") ? 2 : arrsize(this->drivers);
+    this->targetDrivers = static_cast<UInt8>((1U << count) - 1);
     KernelPatcher::RouteRequest request{"__ZN11IOCatalogue10addDriversEP7OSArrayb", wrapAddDrivers,
                                         this->orgAddDrivers};
     PANIC_COND(!patcher.routeMultipleLong(KernelPatcher::KernelID, &request, 1), "DriverInjector",
@@ -49,34 +51,37 @@ void DriverInjector::processPatcher(KernelPatcher& patcher)
 
 bool DriverInjector::wrapAddDrivers(void* const self, OSArray* const array, const bool doNubMatching)
 {
-    UInt32 driverCount = array->getCount();
-    for (UInt32 driverIndex = 0; driverIndex < driverCount; driverIndex += 1) {
-        OSObject* object = array->getObject(driverIndex);
-        if (object == nullptr) { continue; }
-        auto* dict = OSDynamicCast(OSDictionary, object);
+    auto& injector = singleton();
+    const auto original = FunctionCast(wrapAddDrivers, injector.orgAddDrivers);
+    const UInt8 missing = injector.targetDrivers & ~__atomic_load_n(&injector.matchedDrivers, __ATOMIC_RELAXED);
+    if (!missing || !array) { return original(self, array, doNubMatching); }
+
+    OSArray* augmented = nullptr;
+    UInt8 appended = 0;
+    const auto driverCount = array->getCount();
+    for (UInt32 i = 0; i < driverCount && appended != missing; ++i) {
+        auto* dict = OSDynamicCast(OSDictionary, array->getObject(i));
         if (dict == nullptr) { continue; }
         auto* bundleIdentifier = OSDynamicCast(OSString, dict->getObject("CFBundleIdentifier"));
-        if (bundleIdentifier == nullptr || bundleIdentifier->getLength() == 0) { continue; }
+        if (!bundleIdentifier) { continue; }
 
-        const auto toInjectCount = checkKernelArgument("-NRedNoAccel") ? 2 : arrsize(singleton().drivers);
-        for (size_t identifierIndex = 0; identifierIndex < toInjectCount; identifierIndex += 1) {
-            auto& driver = singleton().drivers[identifierIndex];
-
-            if ((singleton().matchedDrivers & getBit(identifierIndex)) != 0
-                || !bundleIdentifier->isEqualTo(driver.identifier))
-            {
-                continue;
+        for (size_t j = 0; j < arrsize(injector.drivers); ++j) {
+            const auto bit = static_cast<UInt8>(1U << j);
+            const auto& driver = injector.drivers[j];
+            if (!(missing & bit) || (appended & bit) || !bundleIdentifier->isEqualTo(driver.identifier)) { continue; }
+            if (!augmented) {
+                augmented = OSArray::withArray(array);
+                if (!augmented) { return original(self, array, doNubMatching); }
             }
-
-            singleton().matchedDrivers |= getBit(identifierIndex);
-
-            DBGLOG("DriverInjector", "Matched %s, injecting.", driver.identifier);
-
-            array->merge(driver.personalities);
-
+            if (augmented->merge(driver.personalities)) { appended |= bit; }
             break;
         }
     }
 
-    return FunctionCast(wrapAddDrivers, singleton().orgAddDrivers)(self, array, doNubMatching);
+    // IOCatalogue serializes registration and coalesces equal personalities. Concurrent callers may
+    // submit the same personality from independent arrays while the first registration is pending.
+    const bool registered = original(self, appended ? augmented : array, doNubMatching);
+    if (registered && appended) { __atomic_fetch_or(&injector.matchedDrivers, appended, __ATOMIC_RELAXED); }
+    OSSafeReleaseNULL(augmented);
+    return registered;
 }

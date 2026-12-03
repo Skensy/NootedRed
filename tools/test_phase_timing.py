@@ -30,6 +30,7 @@ namespace UserPhaseTiming {
 UInt8& enabledFlag(){static UInt8 v{0};return v;}
 Slot* slots(){static Slot v[PhaseCount]{};return v;}
 UInt32& publishTicket(){static UInt32 v{0};return v;}
+UInt8& publishingFlag(){static UInt8 v{0};return v;}
 }
 using namespace UserPhaseTiming;
 #define slots slots()
@@ -57,6 +58,9 @@ int main(){
     assert(prop("NRedPhaseDisplayWriteAvgUs")==3000&&prop("NRedPhaseDisplayWriteMaxUs")==4000);
     assert(prop("NRedPhaseDisplayWriteSamples")==2&&prop("NRedPhaseHeaderAvgUs")==500);
     assert(prop("NRedPhaseCoordinateSkippedAvgUs")==200&&prop("NRedPhaseVideoAvgUs")==~0U);
+    const auto unchanged = nred.writes;
+    publishAll();
+    assert(nred.writes == unchanged);
     // Cadenza: primi 4 campioni del coordinatore, poi ogni 64.
     unsigned publishes=0;
     for(unsigned i=0;i<200;i++){

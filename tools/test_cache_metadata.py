@@ -125,7 +125,50 @@ static void testDirectoryMemo(bool buffered){
  setup();word32(base+0x1018+2047*32,0x20000);
  assert(!inspect(buffered));calls=0;assert(!inspect(buffered));assert(calls>memo*8);
 }
+static void testMachMetadata(){
+ using namespace UserSharedCache;
+ setup();
+ const auto& names=UserVideoDecodeData::ResolverImages;
+ Input input{counted,{}};
+ UInt8 scratch[MachMetadata::Capacity];
+ MachMetadata memo{names[0],scratch};
+ input.scanBuffer=scratch;
+ input.selectImages(base,names,UserVideoDecodeResolver::ImageCount);
+ auto parse=[&](unsigned index, Image& image){
+  return imageForCache(input,base,image,names[index].path,names[index].size);
+ };
+ Image first;
+ assert(parse(0,first));
+ calls=0; Image original;
+ assert(parse(0,original)); const auto baseline=calls;
+ input.metadata=&memo;Image captured;assert(parse(0,captured)&&memo.length>32);
+ calls=0;Image hit;assert(parse(0,hit));const auto warm=calls;
+ assert(warm < baseline && hit.address == original.address && hit.text.address == original.text.address
+        && hit.text.size == original.text.size && hit.segmentCount == original.segmentCount);
+ printf("per-transaction Mach metadata reads %u -> %u\n",baseline,warm);
+ // A different image leaves the snapshot alone. Changed commands must be parsed again.
+ Image other;assert(parse(1,other)&&other.address!=captured.address);
+ word32(imageAddresses[0]+32+4,0);
+ Image changed;assert(!parse(0,changed));
+ setup();input={counted,{}};input.scanBuffer=scratch;input.metadata=&memo;memo.length=0;
+ uint32_t commands=0, size=0;
+ assert(reader(imageAddresses[0]+16,&commands,4)==0 && reader(imageAddresses[0]+20,&size,4)==0);
+ constexpr uint32_t extended=4104;
+ assert(size+8<4096);
+ word32(imageAddresses[0]+16,commands+1);word32(imageAddresses[0]+20,extended);
+ word32(imageAddresses[0]+32+size,0x1b);word32(imageAddresses[0]+32+size+4,extended-size);
+ Image padded;assert(parse(0,padded)&&memo.length==32+extended);
+ unreadable=imageAddresses[0]+memo.length-1;
+ Image fallback;assert(parse(0,fallback)&&!memo.length&&!input.failed&&!input.readError);
+ assert(fallback.text.address==padded.text.address && fallback.segmentCount==padded.segmentCount);
+
+ // A bulk read can overlap inaccessible data. The ordinary parser must still reject required bytes.
+ setup();input={counted,{}};input.scanBuffer=scratch;input.metadata=&memo;memo.length=0;
+ Image fresh;assert(parse(0,fresh));unreadable=imageAddresses[0]+32;
+ Image failed;assert(!parse(0,failed));
+}
 int main(){
+ testMachMetadata();
  unsigned reads[2]{};
  for(unsigned variant=0;variant<2;variant++){setup();assert(inspect(variant));reads[variant]=calls;}
  // 启动时完整检查 2048 项目录，底层读取应至少减少四倍。

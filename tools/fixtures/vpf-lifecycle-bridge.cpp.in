@@ -38,13 +38,16 @@ LEDGER
 
 using MapDestroy = void (*)(vm_map_t);
 static MapDestroy originalMapDestroy = nullptr;
+namespace UserPatchCoordinator { static void forgetMap(void*) {} }
 MAP_DESTROY
 MAP_TARGET
 
-static bool sequoia = false;
+static bool rejectTrace = false;
+static UInt32 darwinMajor = 0;
 static const int* devicePatches = nullptr;
-namespace UserVideoDecodeData { static const int* findDevice(UInt32) { static int value; return &value; } }
-namespace UserSequoiaVideoData { static const int* findDevice(UInt32 id) { return UserVideoDecodeData::findDevice(id); } }
+static struct { bool init() { return true; } } rejectedCaches;
+namespace UserVideoDecodeResolver { static const int* findDevice(UInt32,UInt32) { static int value; return &value; } }
+namespace VP9 { static IOLock* lock=nullptr; static void publishState(UInt32) {} }
 struct Version { UInt32 major() const { return 25; } };
 static Version currentKernelVersion() { return {}; }
 namespace VCNCapabilities
@@ -68,12 +71,13 @@ static void wrappedSharedRegionCheck() { }
 #define SYSLOG(...) ((void)0)
 namespace UserPatchCoordinator
 {
-    using PatchCallback = int (*)(void*, void*, int);
+    struct Transaction {};
+    using PatchCallback = int (*)(void*, void*, int, Transaction&);
     inline void clearVideo() {}
     inline void registerVideo(const PatchCallback) {}
 }
 struct SharedRegionCheckArgs { UInt64 startAddress; };
-static int patchSharedRegion(proc_t, SharedRegionCheckArgs*, int result) { return result; }
+static int patchSharedRegion(proc_t, SharedRegionCheckArgs*, int result, UserPatchCoordinator::Transaction*) { return result; }
 
 static std::array<UInt8, 64> destroyEntry{};
 static unsigned destroyCalls = 0;
@@ -134,6 +138,7 @@ static void reset()
     if (guardLock) { IOLockFree(guardLock); guardLock = nullptr; }
     NRed::singleton().properties.clear();
     videoLedger.clear();
+    if (VP9::lock) { IOLockFree(VP9::lock); VP9::lock=nullptr; }
     originalMapDestroy = nullptr;
     destroyEntry.fill(0x90);
     destroyCalls = lockAllocations = lockFrees = 0;
